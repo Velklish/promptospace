@@ -13,7 +13,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { gitCloneSha } from 'promptospace/navigation';
 import { repoHead } from '../../dist/navigation/process.js';
-import { checkout, commit, config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
+import { commit, config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
 
 test('SHA clone can retry after Git cannot finish the checkout', (t) => {
   const root = fixture(t);

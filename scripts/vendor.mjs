@@ -19,12 +19,14 @@ export const digest = (file, algo = 'sha256') =>
   createHash(algo)
     .update(readFileSync(file))
     .digest(algo === 'sha512' ? 'base64' : 'hex');
+
 export async function download(url, optional = false) {
   const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
   if (optional && response.status === 404) return null;
   if (!response.ok) throw Error(`${response.status} fetching ${url}`);
   return Buffer.from(await response.arrayBuffer());
 }
+
 export async function releaseAsset(url, destination, { optional = false } = {}) {
   const bytes = await download(url, optional);
   if (!bytes) return false;
@@ -41,6 +43,7 @@ export async function releaseAsset(url, destination, { optional = false } = {}) 
   writeFileSync(destination, bytes);
   return true;
 }
+
 export async function vendorBus({ tag, sha }, output) {
   assert.match(sha, /^[a-f0-9]{40}$/);
   const version = tag.slice(1);
@@ -96,4 +99,5 @@ export async function vendorBus({ tag, sha }, output) {
     rmSync(cwd, { recursive: true, force: true });
   }
 }
+
 if (import.meta.main) await vendorBus(read('vendor.json'), process.argv[2] ?? 'release/vendor');

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-
 import path from 'node:path';
 import { test } from 'node:test';
 import { gitCloneSha } from 'promptospace/navigation';
 import { gitClone, repoHead } from '../../dist/navigation/process.js';
-import { checkout, commit, config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
+import { commit, config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
 
 test('SHA clone pins an older commit using shallow fetch or full-clone fallback', (t) => {
   const root = fixture(t);

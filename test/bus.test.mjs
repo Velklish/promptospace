@@ -97,3 +97,13 @@ test('selected context respects task purpose, explicit dependencies and resource
     }),
   );
 });
+
+test('embedded hosts keep routing and harness state inside the selected home', async (t) => {
+  const { host, home, root } = await bus(t);
+  const routing = host.routingPaths();
+  assert.equal(routing.cacheFile, path.join(home, '.promptobus/model-routing/cache.json'));
+  assert.equal(routing.overlays[0].path, path.join(home, '.promptobus/model-routing.json'));
+  assert.equal(routing.overlays[1].path, path.join(root, '.promptobus/model-routing.json'));
+  assert.equal(routing.overlays[1].writable, true);
+  assert.equal(host.harnessStateHome('codex'), path.join(home, '.promptobus/codex'));
+});

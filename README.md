@@ -102,6 +102,8 @@ export default {
 };
 ```
 
+The upstream bus CLI may terminate the current process on invalid input. Use a child process when embedding that command in a long-running application.
+
 The dispatcher provides `cli.reservedCommands`. An extension may also expose section validators and doctor checks. The `promptospace/navigation` and `promptospace/runtime` entry points expose Git operations and runtime entry helpers.
 
 ## Build from source

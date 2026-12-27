@@ -13,7 +13,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { gitCloneSha } from 'promptospace/navigation';
 import { repoHead } from '../../dist/navigation/process.js';
-import { checkout, commit, config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
+import { config, fixture, git, posix, seed, stubGit } from './fixture.mjs';
 
 test('SHA clone restores the parent timestamp when a later mkdir fails before Git starts', posix, (t) => {
   const root = fixture(t);

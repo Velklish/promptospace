@@ -14,10 +14,23 @@ async function extensions(t) {
     'extra/main.mjs',
     `
     import { writeFileSync } from 'node:fs';
-    writeFileSync(${JSON.stringify(marker)},'loaded');
-    export default {apiVersion:1,commands:{greet:({args,out})=>{out('Hello '+args[0]);return 0}},
-      validators:{ greeting: (value) => {if (typeof value !== 'string') throw Error('Invalid greeting');} },
-      doctorChecks:[()=>['Check the extension']]};
+
+    writeFileSync(${JSON.stringify(marker)}, 'loaded');
+    export default {
+      apiVersion: 1,
+      commands: {
+        greet({ args, out }) {
+          out('Hello ' + args[0]);
+          return 0;
+        },
+      },
+      validators: {
+        greeting(value) {
+          if (typeof value !== 'string') throw Error('Invalid greeting');
+        },
+      },
+      doctorChecks: [() => ['Check the extension']],
+    };
   `,
   );
   const metadata = (overrides = {}, name = 'extra') =>

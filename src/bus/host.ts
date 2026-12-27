@@ -22,11 +22,13 @@ export function createBusHost(
   const entry = entrypoint ?? path.resolve(import.meta.dirname, '../../bin/promptospace.js');
   const shim = shimPath(home, cli);
   const launcher = path.join(home, '.agents', 'bin', cli + '.cjs');
+  const userState = path.join(home, '.promptobus');
+  const workspaceState = path.join(root, '.promptobus');
   const commandName = cli + ' promptobus';
   const base = createStandaloneHost({
     id: cli,
     cwd: root,
-    home: path.join(root, '.promptobus'),
+    home: workspaceState,
     locale: 'en',
     commandName,
     version: PACKAGE_VERSION,
@@ -39,6 +41,15 @@ export function createBusHost(
     ...base,
     workspaceRoot: () => root,
     findRoot: () => root,
+    routingPaths: () => ({
+      cacheFile: path.join(userState, 'model-routing/cache.json'),
+      overlays: [
+        { id: 'user', path: path.join(userState, 'model-routing.json') },
+        { id: 'workspace', path: path.join(workspaceState, 'model-routing.json'), writable: true },
+      ],
+    }),
+    harnessStateHome: (harness) => (/^[a-z0-9-]+$/.test(harness) ? path.join(userState, harness) : null),
+    skillsDir: () => path.join(root, 'skills.local'),
     toolsManifestRel: () => '.agents/workspace.json',
     layoutBinPath: () => shim,
     busArgv: (args) => [entry, 'promptobus', ...args],
@@ -95,11 +106,15 @@ export function createBusHost(
 }
 
 export async function runBus(host: PromptobusHost, args: string[], cwd: string, out: (text: string) => void) {
-  if (args[0] === 'install' || args[0] === 'uninstall') throw Error('Use workspace sync to manage bus hooks');
+  // The upstream parser accepts its display name as an optional first argument.
+  const command = args[0] === host.commandName ? args[1] : args[0];
+  if (command === 'install' || command === 'uninstall') {
+    throw Error('Use workspace sync to manage bus hooks');
+  }
   return runPromptobus(args, {
     host,
     cwd,
     createHost: () => host,
-    output: { write: (chunk) => out(chunk.trimEnd()) },
+    output: out === console.log ? process.stdout : { write: (chunk) => out(chunk.replace(/\n$/, '')) },
   });
 }

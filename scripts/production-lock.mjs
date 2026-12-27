@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+
 export const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 export const encode = (value) => JSON.stringify(value, null, 2) + '\n';
 export const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-rc\.(?:0|[1-9]\d*))?$/;
+
 export function assetUrl(name, version, vendor = false) {
   const repository = vendor ? 'promptospace' : name;
   const prefix = vendor ? 'vendor-promptobus-' : '';
   return `https://github.com/Velklish/${repository}/releases/download/${prefix}v${version}/${name}-${version}.tgz`;
 }
+
 export function productionLock(manifest, lock) {
   const { name, version, dependencies, license, bin, engines } = manifest;
   assert.match(version, versionPattern);
@@ -51,11 +54,13 @@ export function productionLock(manifest, lock) {
   }
   return { name, version, lockfileVersion: 3, requires: true, packages };
 }
+
 export function checkedLock() {
   const lock = productionLock(read('package.json'), read('package-lock.json'));
   assert.equal(readFileSync('production-lock.json', 'utf8'), encode(lock), 'Run npm run lock');
   return lock;
 }
+
 if (import.meta.main) {
   if (process.argv[2] === '--write')
     writeFileSync(
