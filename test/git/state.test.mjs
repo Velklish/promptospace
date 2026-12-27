@@ -11,10 +11,8 @@ const availableParallelism = os.availableParallelism;
 os.availableParallelism = () => 2;
 const { runRepositoryCommand } = await import('../../dist/navigation/commands.js');
 syncBuiltinESMExports();
-const { createNavigation, localStatus } = await import('promptospace/navigation');
-const { scanZone, aheadUnknown, countZone, defaultUnknown, offDefault } = await import(
-  '../../dist/navigation/state.js'
-);
+const { createNavigation, localStatus, scanZone, aheadUnknown, countZone, defaultUnknown, offDefault } =
+  await import('promptospace/navigation');
 os.availableParallelism = availableParallelism;
 syncBuiltinESMExports();
 

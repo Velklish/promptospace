@@ -6,15 +6,17 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, write
 import path from 'node:path';
 import { test } from 'node:test';
 import {
+  createNavigation,
+  ensureWorkspaceDirs,
+  httpsRepoUrl,
   isDiskPath,
   isUrl,
+  OriginError,
   parseUrl,
-  routeUrl,
-  urlAuthority,
+  RouteError,
   urlHost,
-  httpsRepoUrl,
-} from '../../dist/navigation/address.js';
-import { createNavigation, ensureWorkspaceDirs, OriginError } from 'promptospace/navigation';
+} from 'promptospace/navigation';
+import { routeUrl, urlAuthority } from '../../dist/navigation/address.js';
 import { discoverRoot } from '../../dist/navigation/layout.js';
 import { checkout, command, commit, config, fixture, git, posix, routeHost, seed } from './fixture.mjs';
 
@@ -91,7 +93,7 @@ test('URLs preserve repository namespaces, distinguish groups and route by autho
     'https://gitXone.test/team/project',
     'ssh://git@git.one.test:23/team/project',
   ]) {
-    await assert.rejects(nav.clone(url), { code: 'host' });
+    await assert.rejects(nav.clone(url), (e) => e instanceof RouteError && e.code === 'host');
   }
   assert.equal(httpsRepoUrl('git.one.test', 'team/project'), 'https://git.one.test/team/project.git');
   assert.equal(httpsRepoUrl('git.one.test', 'team/project.git'), 'https://git.one.test/team/project.git');

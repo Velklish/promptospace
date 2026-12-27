@@ -4,26 +4,31 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   cloneOf,
+  createNavigation,
+  EXTERNAL_ZONE,
   isCloneDir,
   listClonedRepos,
-  normalizeNs,
   nsUnderZone,
+  pickProjects,
   repoAbsPath,
+  REPOS_ZONE,
+  SANDBOX_ZONE,
+  WORKSPACE_DIRS,
   ZONES,
   zoneOfNs,
+  zoneRootAt,
   zoneRoots,
-} from '../../dist/navigation/layout.js';
+} from 'promptospace/navigation';
+import { normalizeNs } from '../../dist/navigation/layout.js';
 import {
   findRepo,
   gitRemote,
   normalize,
-  pickProjects,
   remoteSlug,
   score,
   tokens,
   topScored,
 } from '../../dist/navigation/fuzzy.js';
-import { createNavigation } from '../../dist/navigation/navigation.js';
 import { gitToplevel, repoHead } from '../../dist/navigation/process.js';
 import { fixture, git, posix, routeHost, seed } from './fixture.mjs';
 
@@ -157,7 +162,14 @@ test('workspace zones round trip and reserve the external namespace under repos'
   const ext = seed(path.join(root, 'external/tool'));
   const collision = seed(path.join(root, 'repos/external/tool'));
   const one = seed(path.join(root, 'repos/team/sub/one'));
+  assert.deepEqual(WORKSPACE_DIRS, [REPOS_ZONE, EXTERNAL_ZONE, SANDBOX_ZONE]);
+  assert.equal(SANDBOX_ZONE, 'sandbox');
   assert.deepEqual(ZONES, ['repos', 'external']);
+  assert.deepEqual(
+    zoneRoots(root).map((dir) => zoneRootAt(root, dir)),
+    ZONES,
+  );
+  assert.equal(zoneRootAt(root, path.join(root, SANDBOX_ZONE)), null);
   assert.deepEqual(
     zoneRoots(root),
     ['repos', 'external'].map((name) => path.join(root, name)),

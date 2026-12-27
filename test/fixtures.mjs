@@ -15,7 +15,7 @@ export function put(root, rel, text) {
 import assert from 'node:assert/strict';
 import { createWorkspaceCli } from 'promptospace';
 
-export async function workspace(t, config = {}) {
+export function workspaceCli(t, config = {}) {
   const home = fs.realpathSync(scratch(t));
   const root = path.join(home, 'Promptospace');
   const cli = createWorkspaceCli({ home, ...config });
@@ -28,7 +28,11 @@ export async function workspace(t, config = {}) {
       assert.equal(code, expected, lines.join('\n'));
       return lines.join('\n');
     };
-  const run = invoke(0);
-  await run('init');
-  return { root, home, run, fail: invoke(1), cli };
+  return { root, home, run: invoke(0), fail: invoke(1), cli };
+}
+
+export async function workspace(t, config = {}) {
+  const app = workspaceCli(t, config);
+  await app.run('init');
+  return app;
 }

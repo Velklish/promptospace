@@ -10,6 +10,9 @@ export { enterEntrypoint, type RuntimeTarget } from './runtime.js';
 export { createWorkspaceCli } from './seams/builder.js';
 export type {
   WorkspaceCliConfig,
+  WorkspaceStateProvider,
+  SyncHandler,
+  DiagnoseHandler,
   WorkspacePolicyHooks,
   ContentProvider,
   Content,

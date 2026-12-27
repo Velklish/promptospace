@@ -21,19 +21,21 @@ export function createWorkspaceCli(config: WorkspaceCliConfig = {}) {
     const err = io.err ?? console.error;
     try {
       const args = [...argv];
-      let root = resolveRoot(cwd, defaultRoot);
+      let root: string;
       if (args[0] === '--root') {
         args.shift();
         const value = args.shift();
         if (!value) throw Error('Expected a workspace directory');
         root = path.resolve(cwd, value);
+      } else {
+        root = config.state?.resolveRoot?.(cwd, defaultRoot) ?? resolveRoot(cwd, defaultRoot);
       }
       const raw = args.shift() ?? 'help';
       const name = raw === '--help' || raw === '-h' ? 'help' : raw === '--version' ? 'version' : raw;
       const extensions = await loadExtensions(config.extensions, reservedCommands);
       let opened: WorkspaceContext | undefined;
       let collected: Promise<Catalog> | undefined;
-      const context = () => (opened ??= openWorkspace(root, home, cli, registry, extensions));
+      const context = () => (opened ??= openWorkspace(root, home, cli, registry, extensions, config.state));
       const request: Request = {
         cli,
         home,

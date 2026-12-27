@@ -83,8 +83,22 @@ function report(request: Request, result: unknown) {
   return 0;
 }
 
+async function sync(request: Request, target: string) {
+  const { config, registry } = request;
+  const context = request.context();
+  const result = config.sync
+    ? await config.sync(context, target)
+    : await synchronize(context, config, registry, await request.catalog(), target);
+  return report(request, result);
+}
+
 async function diagnose(request: Request, smoke: boolean) {
   const context = request.context();
+  function finish(issues: readonly string[], checks: number, warnings: readonly string[]) {
+    report(request, { root: context.root, checks, issues, warnings });
+    return issues.length ? 1 : 0;
+  }
+  if (request.config.diagnose) return finish(await request.config.diagnose(context, smoke), 1, []);
   const catalog = await request.catalog();
   const policy = request.config.policy;
   const checks = smoke
@@ -92,8 +106,7 @@ async function diagnose(request: Request, smoke: boolean) {
     : [...(policy?.doctorChecks ?? []), ...request.extensions.flatMap((e) => e.doctorChecks ?? [])];
   const issues = (await Promise.all(checks.map((check) => check(context)))).flat();
   issues.push(...deliveryIssues(context, catalog));
-  report(request, { root: context.root, checks: checks.length, issues, warnings: catalog.warnings });
-  return issues.length ? 1 : 0;
+  return finish(issues, checks.length, catalog.warnings);
 }
 
 export const commands: Readonly<Record<string, Command>> = {
@@ -140,36 +153,8 @@ export const commands: Readonly<Record<string, Command>> = {
       return 0;
     },
   },
-  sync: {
-    usage: '',
-    async run(request) {
-      return report(
-        request,
-        await synchronize(
-          request.context(),
-          request.config,
-          request.registry,
-          await request.catalog(),
-          request.context().root,
-        ),
-      );
-    },
-  },
-  prepare: {
-    usage: '[CHECKOUT]',
-    async run(request) {
-      return report(
-        request,
-        await synchronize(
-          request.context(),
-          request.config,
-          request.registry,
-          await request.catalog(),
-          destination(request),
-        ),
-      );
-    },
-  },
+  sync: { usage: '', run: (request) => sync(request, request.context().root) },
+  prepare: { usage: '[CHECKOUT]', run: (request) => sync(request, destination(request)) },
   rules: {
     usage: '[CHECKOUT]',
     async run(request) {

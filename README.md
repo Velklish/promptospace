@@ -77,6 +77,9 @@ process.exitCode = await cli.run(process.argv.slice(2));
 ```
 
 - A `ContentProvider` supplies rules, skill and subagent directories, MCP definitions, write tools, guides, templates and hook intents.
+- A `WorkspaceStateProvider` in `state` can open a workspace without `.agents/workspace.json`. The CLI calls `state.read(root)` with the physical directory and validates the returned `tools` against the adapter registry. An explicit `--root DIRECTORY` before the command takes precedence over `state.resolveRoot(cwd, defaultRoot)`. Omit the resolver to keep the usual workspace search.
+- `sync(context, target)` replaces delivery for `sync` and `prepare`. The CLI passes the workspace root or the selected checkout root and prints the result as JSON.
+- `diagnose(context, smoke)` replaces the built-in checks for `doctor` (`false`) and `smoke` (`true`). Return an array of issues. A nonempty array sets exit code 1.
 - Register additional `HarnessAdapter` entries through `adapters`. Built-in targets use the workspace transaction. Additional adapters publish their own ownership records after that transaction. Machine hooks require an explicit trust policy.
 - `WorkspacePolicyHooks` controls host routing, MCP policy (default secret prefix `MCP_SECRET_`), machine hook trust, release discovery and extra doctor and smoke checks.
 - Extensions execute trusted code in the CLI process. Enable them only through `extensions: { installRoot, confirmedRoot, packages }`. Both roots must identify the same confirmed absolute physical directory. No workspace search loads extensions. The loader checks every package declaration, path and command conflict before importing any entry.
@@ -104,7 +107,7 @@ export default {
 
 The upstream bus CLI may terminate the current process on invalid input. Use a child process when embedding that command in a long-running application.
 
-The dispatcher provides `cli.reservedCommands`. An extension may also expose section validators and doctor checks. The `promptospace/navigation` and `promptospace/runtime` entry points expose Git operations and runtime entry helpers.
+The dispatcher provides `cli.reservedCommands`. An extension may also expose section validators and doctor checks. Import workspace zones, checkout paths, URL parsing, project matching, Git operations and status checks from `promptospace/navigation`. Runtime entry helpers live in `promptospace/runtime`.
 
 ## Build from source
 

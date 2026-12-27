@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { gitCloneSha } from 'promptospace/navigation';
+import { gitCloneSha, gitLsRemoteTags } from 'promptospace/navigation';
 import {
   fetchTarget,
   GIT_CLONE_TIMEOUT_MS,
@@ -10,7 +10,6 @@ import {
   gitClone,
   gitError,
   gitFetch,
-  gitLsRemoteTags,
   repoHead,
   timedOut,
 } from '../../dist/navigation/process.js';

@@ -19,6 +19,13 @@ export interface WorkspaceContext {
   tools: readonly string[];
 }
 
+export interface WorkspaceStateProvider {
+  resolveRoot?(cwd: string, defaultRoot: string): string;
+  read(root: string): { tools: readonly string[] };
+}
+
+export type SyncHandler = (context: WorkspaceContext, target: string) => Promise<unknown>;
+export type DiagnoseHandler = (context: WorkspaceContext, smoke: boolean) => Promise<readonly string[]>;
 export type Check = (context: WorkspaceContext) => readonly string[] | Promise<readonly string[]>;
 export type HarnessAdapter = LayoutAdapterRegistration<string>;
 export type HookIntent = Omit<WorkspaceHook, 'command'> & { args: readonly string[] };
@@ -77,6 +84,9 @@ export interface WorkspaceCliConfig {
   defaultRoot?: string;
   entrypoint?: string;
   tools?: readonly string[];
+  state?: WorkspaceStateProvider;
+  sync?: SyncHandler;
+  diagnose?: DiagnoseHandler;
   providers?: readonly ContentProvider[];
   adapters?: readonly HarnessAdapter[];
   policy?: WorkspacePolicyHooks;
