@@ -1,0 +1,82 @@
+{
+  "name": "promptospace",
+  "version": "0.1.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "promptospace",
+      "version": "0.1.0",
+      "license": "MIT",
+      "dependencies": {
+        "yaml": "2.9.1",
+        "promptopack": "0.1.0",
+        "promptobus": "0.40.1"
+      },
+      "bin": {
+        "promptospace": "bin/promptospace.js",
+        "pspace": "bin/promptospace.js"
+      },
+      "engines": {
+        "node": ">=26"
+      }
+    },
+    "node_modules/promptobus": {
+      "version": "0.40.1",
+      "resolved": "https://github.com/Velklish/promptospace/releases/download/vendor-promptobus-v0.40.1/promptobus-0.40.1.tgz",
+      "integrity": "sha512-QCMiJmtwoLQvvpX0GJTW6m1xKkBQSjzOqlEh3EBqWHD5+PXdEHGvOiWJw8jVi45CBKjWnJ47Fs1eBGNSwFwzqw==",
+      "license": "MIT",
+      "bin": {
+        "promptobus": "bin/promptobus.js",
+        "promptobus-bb-root": "bin/promptobus-bb-root.js",
+        "promptobus-root": "bin/promptobus-root"
+      },
+      "engines": {
+        "node": ">=26"
+      }
+    },
+    "node_modules/promptopack": {
+      "version": "0.1.0",
+      "resolved": "https://github.com/Velklish/promptopack/releases/download/v0.1.0/promptopack-0.1.0.tgz",
+      "integrity": "sha512-fKurJFmUiW8CdgT4nt36SqmkCxGisVwGL3qrxmWAm80Nx71HWIBN+iUVcyOS6141kl5mdKmUjbu4RBXJAkbGCQ==",
+      "license": "MIT",
+      "dependencies": {
+        "smol-toml": "1.9.0",
+        "yaml": "2.9.1"
+      },
+      "bin": {
+        "promptopack": "bin/promptopack.js"
+      },
+      "engines": {
+        "node": ">=26"
+      }
+    },
+    "node_modules/smol-toml": {
+      "version": "1.9.0",
+      "resolved": "https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.0.tgz",
+      "integrity": "sha512-hpd+HLON7HdZXqYchMM/+LaTTbdK0AU3NngIJ4KVyWbY9bfQqdL9cD+4yf6dUoU2Ap4VsU0JkQi6FxAI1B2mXQ==",
+      "license": "BSD-3-Clause",
+      "engines": {
+        "node": ">= 18"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/cyyynthia"
+      }
+    },
+    "node_modules/yaml": {
+      "version": "2.9.1",
+      "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
+      "license": "ISC",
+      "bin": {
+        "yaml": "bin.mjs"
+      },
+      "engines": {
+        "node": ">= 14.6"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/eemeli"
+      }
+    }
+  }
+}

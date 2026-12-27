@@ -1,0 +1,77 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'Velklish/promptospace' && github.actor == 'Velklish'
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.source.outputs.prerelease }}
+      vendor: ${{ steps.source.outputs.vendor }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+          registry-url: https://registry.npmjs.org
+      - id: source
+        run: node scripts/release-source.mjs >> "$GITHUB_OUTPUT"
+      - name: Configure repository identity
+        run: |
+          git config --local user.name Velklish
+          git config --local user.email 51789837+Velklish@users.noreply.github.com
+      - run: node scripts/bootstrap.mjs
+      - run: npx --no-install backslop gates
+      - run: cd release && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            release/*.tgz
+            release/production-lock.json
+            release/SHA256SUMS
+            release/install.*
+            release/vendor/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - run: sha256sum --check SHA256SUMS
+      - name: Create or verify the pinned vendor release
+        if: needs.build.outputs.vendor != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.vendor }}
+        run: |
+          cd vendor
+          sha256sum --check SHA256SUMS
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release download "$TAG" -p '*.tgz' -D existing
+            (cd existing && sha256sum --check ../SHA256SUMS)
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --prerelease --title "$TAG" *.tgz SHA256SUMS
+          fi
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" "${flags[@]}" *.tgz install.* production-lock.json SHA256SUMS

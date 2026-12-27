@@ -1,0 +1,22 @@
+{
+  "prefix": "PS",
+  "docs": "docs",
+  "cli": "npx --no-install backslop",
+  "gates": [
+    "npx --no-install backslop lint",
+    "npm run check:format",
+    "npm run build",
+    "npm run typecheck",
+    "npm run check:imports",
+    "npm run check:dist",
+    "npm run check:lock",
+    "npm test",
+    "node scripts/audit-public.mjs --staged",
+    "node scripts/audit-public.mjs",
+    "node scripts/audit-public.mjs --history",
+    "npm run audit:pack",
+    "npm run smoke"
+  ],
+  "version": "2.0.1",
+  "lang": "en"
+}

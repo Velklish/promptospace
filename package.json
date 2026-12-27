@@ -1,0 +1,64 @@
+{
+  "name": "promptospace",
+  "version": "0.1.0",
+  "description": "A personal workspace for coding assistants",
+  "type": "module",
+  "author": "Velklish",
+  "license": "MIT",
+  "repository": "github:Velklish/promptospace",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./navigation": {
+      "types": "./dist/navigation/api.d.ts",
+      "default": "./dist/navigation/api.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    }
+  },
+  "bin": {
+    "promptospace": "bin/promptospace.js",
+    "pspace": "bin/promptospace.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "profiles/my-voice/skills",
+    "profiles/my-voice/README.md",
+    "production-lock.json"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc --ignoreConfig --noEmit --strict --module NodeNext test/contract.mts",
+    "check:dist": "node scripts/check-dist.mjs",
+    "check:imports": "node scripts/check-imports.mjs",
+    "lock": "node scripts/production-lock.mjs --write",
+    "check:lock": "node scripts/production-lock.mjs",
+    "test": "node --test \"test/**/*.test.mjs\" && python3 -B -m unittest discover -s profiles/my-voice/tests",
+    "audit:pack": "node scripts/build-standalone.mjs --audit",
+    "format": "prettier --write src test scripts bin .github",
+    "check:format": "prettier --check src test scripts bin .github",
+    "standalone": "node scripts/build-standalone.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "pin": "node scripts/pin-releases.mjs"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "promptopack": "0.1.0",
+    "promptobus": "0.40.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "backslop": "https://codeload.github.com/Velklish/backslop/tar.gz/refs/tags/v2.0.1",
+    "prettier": "3.6.2",
+    "tar": "7.5.16",
+    "typescript": "6.0.3"
+  }
+}

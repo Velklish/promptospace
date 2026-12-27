@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+for variable in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case "$(git var "$variable")" in
+    'Velklish <51789837+Velklish@users.noreply.github.com> '*) ;;
+    *) echo "Expected the repository owner's GitHub noreply identity" >&2; exit 1 ;;
+  esac
+done
+node scripts/audit-public.mjs --staged

@@ -1,0 +1,23 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+          registry-url: https://registry.npmjs.org
+      - name: Configure repository identity
+        run: |
+          git config --local user.name Velklish
+          git config --local user.email 51789837+Velklish@users.noreply.github.com
+      - run: node scripts/bootstrap.mjs
+      - run: npx --no-install backslop gates
