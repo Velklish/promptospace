@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzip } from 'pako';
+import { normalizeGzip } from '../scripts/vendor.mjs';
+import { put, scratch } from './fixtures.mjs';
 import { productionLock } from '../scripts/production-lock.mjs';
 import { releaseChannel } from '../scripts/release-source.mjs';
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -39,4 +43,20 @@ test('runtime lock excludes development entries and rejects drift', () => {
     Object.assign(altered.packages['node_modules/yaml'], patch);
     assert.throws(() => productionLock(manifest, altered));
   }
+});
+
+test('release compression preserves the tar stream across different gzip encoders', (t) => {
+  const root = scratch(t);
+  const stream = Buffer.from('A deterministic archive member.\n'.repeat(500));
+  const compressed = gzipSync(stream, { level: 1 });
+  compressed[9] = 3;
+  const first = put(root, 'linux.tgz', compressed);
+  const second = put(root, 'portable.tgz', gzipSync(stream, { level: 9 }));
+  assert(!readFileSync(first).equals(readFileSync(second)));
+  normalizeGzip(first, gzip);
+  normalizeGzip(second, gzip);
+  const result = readFileSync(first);
+  assert(result.equals(readFileSync(second)));
+  assert.equal(result[9], 255);
+  assert(gunzipSync(result).equals(stream));
 });

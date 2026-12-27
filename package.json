@@ -57,6 +57,7 @@
   "devDependencies": {
     "@types/node": "26.6.6",
     "backslop": "https://codeload.github.com/Velklish/backslop/tar.gz/refs/tags/v2.0.1",
+    "pako": "2.1.0",
     "prettier": "3.6.2",
     "tar": "7.5.16",
     "typescript": "6.0.3"

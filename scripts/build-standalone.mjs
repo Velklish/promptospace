@@ -13,9 +13,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzip } from 'pako';
 import { create, extract } from 'tar';
 import { checkedLock, read } from './production-lock.mjs';
-import { digest, download, releaseAsset, vendorBus } from './vendor.mjs';
+import { digest, download, normalizeGzip, releaseAsset, vendorBus } from './vendor.mjs';
 
 const lock = checkedLock();
 const output = path.resolve('release');
@@ -49,6 +50,7 @@ async function build() {
     execFileSync('npm', ['pack', '--silent', '--ignore-scripts', '--pack-destination', output], {
       stdio: 'inherit',
     });
+    normalizeGzip(path.join(output, canonical), gzip);
     await extract({ cwd, file: path.join(output, canonical), strict: true });
     const root = path.join(cwd, 'package');
     assert.deepEqual(read(path.join(root, 'production-lock.json')), lock);
@@ -71,6 +73,7 @@ async function build() {
       { cwd, file: path.join(output, standalone), gzip: true, noMtime: true, portable: true },
       files,
     );
+    normalizeGzip(path.join(output, standalone), gzip);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

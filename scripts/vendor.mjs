@@ -5,12 +5,15 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
   chmodSync,
   mkdirSync,
   renameSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
+import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { read, versionPattern } from './production-lock.mjs';
@@ -44,6 +47,52 @@ export async function releaseAsset(url, destination, { optional = false } = {}) 
   return true;
 }
 
+// Node builds can ship different deflaters even at the same Node and npm versions.
+// Preserve npm's exact tar stream and fix compression, timestamp and the gzip OS byte.
+export function normalizeGzip(file, gzip) {
+  const bytes = gzip(gunzipSync(readFileSync(file)), { level: 9 });
+  bytes[9] = 255;
+  writeFileSync(file, bytes);
+}
+
+function installToolchain(cwd, manifest, run) {
+  // Bootstrap runs before this checkout has node_modules. Install tools in a separate
+  // directory so the upstream manifest cannot add dependencies or lifecycle scripts.
+  const tools = path.join(cwd, '.compiler');
+  mkdirSync(tools);
+  const build = !existsSync(path.join(cwd, 'dist/index.js'));
+  const compressor = read('package-lock.json').packages['node_modules/pako'];
+  const packages = ['pako@' + compressor.version];
+  if (build) {
+    for (const id of ['typescript', '@types/node']) {
+      const pin = manifest.devDependencies[id];
+      assert.match(pin, versionPattern);
+      packages.push(id + '@' + pin);
+    }
+  }
+  run('npm', [
+    'install',
+    '--prefix',
+    tools,
+    '--ignore-scripts',
+    '--save-exact',
+    '--no-audit',
+    '--no-fund',
+    '--registry=https://registry.npmjs.org',
+    ...packages,
+  ]);
+  const installed = read(path.join(tools, 'package-lock.json')).packages['node_modules/pako'];
+  assert.equal(installed.integrity, compressor.integrity);
+  renameSync(path.join(tools, 'node_modules'), path.join(cwd, 'node_modules'));
+  if (build) {
+    for (const config of ['tsconfig.json', 'tsconfig.runtime.json']) {
+      run(path.join(cwd, 'node_modules/.bin/tsc'), ['-p', config, '--removeComments']);
+    }
+    for (const file of Object.values(manifest.bin)) chmodSync(path.join(cwd, file), 0o755);
+  }
+  return createRequire(path.join(cwd, 'package.json'))('pako').gzip;
+}
+
 export async function vendorBus({ tag, sha }, output) {
   assert.match(sha, /^[a-f0-9]{40}$/);
   const version = tag.slice(1);
@@ -52,7 +101,7 @@ export async function vendorBus({ tag, sha }, output) {
   const repo = 'Velklish/promptobus';
   const commit = JSON.parse((await download(`https://api.github.com/repos/${repo}/commits/${tag}`)).toString());
   assert.equal(commit.sha, sha, 'The upstream tag has moved');
-  const cwd = mkdtempSync(path.join(tmpdir(), 'vendor-'));
+  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'vendor-')));
   const run = (cmd, args, options = {}) => execFileSync(cmd, args, { cwd, stdio: 'inherit', ...options });
   mkdirSync(output, { recursive: true });
   try {
@@ -61,36 +110,13 @@ export async function vendorBus({ tag, sha }, output) {
     const manifest = read(path.join(cwd, 'package.json'));
     assert.equal(manifest.name, 'promptobus');
     assert.equal(manifest.version, version);
-    if (!existsSync(path.join(cwd, 'dist/index.js'))) {
-      // Build just the compiler closure. Never run upstream lifecycle scripts.
-      const compiler = path.join(cwd, '.compiler');
-      mkdirSync(compiler);
-      const packages = ['typescript', '@types/node'].map((id) => {
-        const pin = manifest.devDependencies[id];
-        assert.match(pin, versionPattern);
-        return id + '@' + pin;
-      });
-      run('npm', [
-        'install',
-        '--prefix',
-        compiler,
-        '--ignore-scripts',
-        '--no-save',
-        '--no-audit',
-        '--no-fund',
-        '--registry=https://registry.npmjs.org',
-        ...packages,
-      ]);
-      renameSync(path.join(compiler, 'node_modules'), path.join(cwd, 'node_modules'));
-      for (const config of ['tsconfig.json', 'tsconfig.runtime.json'])
-        run(path.join(cwd, 'node_modules/.bin/tsc'), ['-p', config, '--removeComments']);
-      for (const file of Object.values(manifest.bin)) chmodSync(path.join(cwd, file), 0o755);
-    }
+    const gzip = installToolchain(cwd, manifest, run);
     // Source-only references are absent from the published file set.
     const readme = path.join(cwd, 'README.md');
     writeFileSync(readme, readFileSync(readme, 'utf8').replace(/^A change is complete when .*$/m, ''));
     run('npm', ['pack', '--ignore-scripts', '--silent', '--pack-destination', path.resolve(output)]);
     const filename = `promptobus-${version}.tgz`;
+    normalizeGzip(path.join(output, filename), gzip);
     writeFileSync(
       path.join(output, 'SHA256SUMS'),
       digest(path.join(output, filename)) + '  ' + filename + '\n',
