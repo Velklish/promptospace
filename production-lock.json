@@ -1,16 +1,16 @@
 {
   "name": "promptospace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "promptospace",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "license": "MIT",
       "dependencies": {
         "yaml": "2.9.1",
-        "promptopack": "0.1.0",
+        "promptopack": "0.2.0",
         "promptobus": "1.0.0"
       },
       "bin": {
@@ -36,9 +36,9 @@
       }
     },
     "node_modules/promptopack": {
-      "version": "0.1.0",
-      "resolved": "https://github.com/Velklish/promptopack/releases/download/v0.1.0/promptopack-0.1.0.tgz",
-      "integrity": "sha512-9Z9hBpSXLxRKDeMenUMxrPCrmZvykzDtdvDCwfxfxgkpEDEs21n5dsiaA6YXeBCYEYGcNREieoQg1JMOc8+83Q==",
+      "version": "0.2.0",
+      "resolved": "https://github.com/Velklish/promptopack/releases/download/v0.2.0/promptopack-0.2.0.tgz",
+      "integrity": "sha512-uW6SdTUz+0mlElvkYn7CvEjJrVRu+RQ9W6HOjjOWGBI6FyXlI22nrB4ogPzl2C9GsZeTRDEJciib2bZ2ySXjoQ==",
       "license": "MIT",
       "dependencies": {
         "smol-toml": "1.9.0",
