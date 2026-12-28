@@ -105,8 +105,9 @@ const pinnedBus = JSON.parse(readFileSync(new URL('../package.json', import.meta
 const table = /\bconst TRANSLIT\s*=\s*\{(?:\s*['"]?[\u0400-\u04ff]['"]?\s*:\s*['"][a-z]*['"]\s*,?)+\s*\};/iu;
 function vendorTable(name, files, vendorVersion) {
   if (vendorVersion !== pinnedBus) return false;
-  if (!['dist/protocol.js', 'node_modules/promptobus/dist/protocol.js'].includes(name)) return false;
-  const manifest = JSON.parse(files.get(name.replace(/dist\/protocol\.js$/, 'package.json')) ?? '{}');
+  const match = /^(node_modules\/promptobus\/)?dist\/protocol(?:\/addresses)?\.js$/.exec(name);
+  if (!match) return false;
+  const manifest = JSON.parse(files.get((match[1] ?? '') + 'package.json') ?? '{}');
   return manifest.name === 'promptobus' && manifest.version === vendorVersion;
 }
 

@@ -1,10 +1,10 @@
-import { planHookIntents, type InstallHarness } from 'promptobus/integration';
+import { planHookIntents } from 'promptobus/integration';
 import type { MachineModule, ProjectHooks, WorkspaceHook } from 'promptopack';
 import type { Catalog } from '../inventory/catalog.js';
 import type { HookIntent, WorkspaceContext } from '../seams/contracts.js';
 import { shimPath } from '../store/shims.js';
 
-const hookTargets: InstallHarness[] = ['claude', 'codex', 'cursor'];
+const hookTargets = ['claude', 'codex', 'cursor'] as const;
 
 export function hookPlan(
   context: WorkspaceContext,
@@ -16,7 +16,7 @@ export function hookPlan(
   const selected = hookTargets.filter(
     (name) => context.tools.includes(name) || (name === 'cursor' && context.tools.includes('grok')),
   );
-  // Let the bus define its event set. The launcher owns Node selection.
+  // Providers still share Cursor hooks with Grok. The bus uses native Grok hooks instead.
   const intents = planHookIntents(
     {
       nodePath: () => shim,
@@ -25,7 +25,7 @@ export function hookPlan(
       installManifestRel: () => '.promptobus/manifest.json',
     },
     target,
-    selected,
+    selected.filter((name) => name !== 'cursor'),
   );
   const project: ProjectHooks = {};
   const machine: MachineModule[] = [];

@@ -209,11 +209,14 @@ test('only the pinned upstream protocol data is allowed, at either package depth
   for (const prefix of ['', 'node_modules/promptobus/']) {
     const filename = prefix ? 'sample-1.0.0-standalone.tgz' : 'promptobus-1.0.0.tgz';
     const manifest = { name: 'promptobus', version: busVersion, devDependencies: { backslop: '1' } };
-    const key = prefix + 'package.json',
-      code = prefix + 'dist/protocol.js';
+    const key = prefix + 'package.json';
+    const code = prefix + 'dist/protocol/addresses.js';
     const host = { name: 'sample', version: '1.0.0', dependencies: { promptobus: manifest.version } };
-    const files = { 'package.json': host, [key]: manifest, [code]: table };
+    const manifests = { 'package.json': host, [key]: manifest };
+    const files = { ...manifests, [code]: table };
     pack(files, null, filename);
+    pack({ ...manifests, [prefix + 'dist/protocol.js']: table }, null, filename);
+    pack({ ...manifests, [prefix + 'dist/protocol/other.js']: table }, /Cyrillic/, filename);
     pack({ ...files, [key]: { ...manifest, name: 'other' } }, /Cyrillic/, filename);
     pack({ ...files, [key]: { ...manifest, version: '97.0.0' } }, /Cyrillic/, filename);
     if (prefix) {
@@ -222,6 +225,7 @@ test('only the pinned upstream protocol data is allowed, at either package depth
     }
     pack({ ...files, [code]: table + glyph }, /Cyrillic/, filename);
     pack({ ...files, [code]: table + secret }, /private service/, filename);
+    pack({ ...files, [code]: table + brand }, /organization name/, filename);
     pack(
       { ...files, [key]: { ...manifest, devDependencies: { backslop: secret } } },
       /private service/,

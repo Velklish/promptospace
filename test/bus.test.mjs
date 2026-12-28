@@ -46,6 +46,27 @@ test('the hosted CLI delegates to the pinned bus and keeps guard commands stable
   }
 });
 
+test('Cursor and Grok keep provider hooks without installing retired Cursor guards', async (t) => {
+  for (const tool of ['cursor', 'grok']) {
+    const { root, home, run } = await workspace(t, {
+      tools: [tool],
+      providers: [
+        {
+          name: 'team',
+          collect: () => ({
+            hooks: { cursor: [{ owner: 'team', event: 'sessionStart', args: ['status'] }] },
+          }),
+        },
+      ],
+    });
+    await run('sync');
+    const settings = JSON.parse(readFileSync(path.join(root, '.cursor/hooks.json')));
+    assert.deepEqual(settings.hooks, {
+      sessionStart: [{ command: `"${home}/.agents/bin/promptospace" status` }],
+    });
+  }
+});
+
 test('bus resolves through workspace host routing and scopes participant tools', async (t) => {
   const { host, root } = await bus(t);
   assert.equal(host.workspaceRoot(), root);

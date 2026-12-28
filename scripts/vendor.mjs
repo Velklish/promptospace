@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  existsSync,
+  copyFileSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -60,15 +60,12 @@ function installToolchain(cwd, manifest, run) {
   // directory so the upstream manifest cannot add dependencies or lifecycle scripts.
   const tools = path.join(cwd, '.compiler');
   mkdirSync(tools);
-  const build = !existsSync(path.join(cwd, 'dist/index.js'));
   const compressor = read('package-lock.json').packages['node_modules/pako'];
   const packages = ['pako@' + compressor.version];
-  if (build) {
-    for (const id of ['typescript', '@types/node']) {
-      const pin = manifest.devDependencies[id];
-      assert.match(pin, versionPattern);
-      packages.push(id + '@' + pin);
-    }
+  for (const id of ['typescript', '@types/node']) {
+    const pin = manifest.devDependencies[id];
+    assert.match(pin, versionPattern);
+    packages.push(id + '@' + pin);
   }
   run('npm', [
     'install',
@@ -84,13 +81,33 @@ function installToolchain(cwd, manifest, run) {
   const installed = read(path.join(tools, 'package-lock.json')).packages['node_modules/pako'];
   assert.equal(installed.integrity, compressor.integrity);
   renameSync(path.join(tools, 'node_modules'), path.join(cwd, 'node_modules'));
-  if (build) {
-    for (const config of ['tsconfig.json', 'tsconfig.runtime.json']) {
-      run(path.join(cwd, 'node_modules/.bin/tsc'), ['-p', config, '--removeComments']);
-    }
-    for (const file of Object.values(manifest.bin)) chmodSync(path.join(cwd, file), 0o755);
-  }
   return createRequire(path.join(cwd, 'package.json'))('pako').gzip;
+}
+
+function buildBus(cwd, run) {
+  // Keep EventEmitter's default type implicit in both emitted RPC declarations.
+  // The inferred Node 20 default ([never]) is not a valid Node 26 event map.
+  const rpc = path.join(cwd, 'src/transport/json-rpc-stdio.ts');
+  const method = 'onNotification(fn: (message: unknown) => void)';
+  const rpcSource = readFileSync(rpc, 'utf8');
+  assert(rpcSource.includes(method + ' {'), 'Unexpected upstream notification signature');
+  writeFileSync(rpc, rpcSource.replace(method + ' {', method + ': () => EventEmitter {'));
+
+  run(path.join(cwd, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json', '--removeComments']);
+  const prompts = 'orchestration/prompts/README.md';
+  copyFileSync(path.join(cwd, 'src', prompts), path.join(cwd, 'dist', prompts));
+
+  // Read the two static templates as data. Never evaluate the upstream build script.
+  const build = readFileSync(path.join(cwd, 'scripts/build.mjs'), 'utf8');
+  const template = /^  '?([\w-]+)'?: `((?:[^\\`$]|\\[\\`$]|\$(?!\{))*)`,$/gm;
+  const wrappers = new Map(Array.from(build.matchAll(template), ([, name, source]) => [name, source]));
+  for (const name of ['promptobus', 'promptobus-bb-root']) {
+    const source = wrappers.get(name);
+    assert(source, `Missing or unsupported wrapper: ${name}`);
+    const file = path.join(cwd, 'bin', name + '.js');
+    writeFileSync(file, source.replace(/\\([\\`$])/g, '$1'));
+    chmodSync(file, 0o755);
+  }
 }
 
 export async function vendorBus({ tag, sha }, output) {
@@ -111,6 +128,7 @@ export async function vendorBus({ tag, sha }, output) {
     assert.equal(manifest.name, 'promptobus');
     assert.equal(manifest.version, version);
     const gzip = installToolchain(cwd, manifest, run);
+    buildBus(cwd, run);
     // Source-only references are absent from the published file set.
     const readme = path.join(cwd, 'README.md');
     writeFileSync(readme, readFileSync(readme, 'utf8').replace(/^A change is complete when .*$/m, ''));

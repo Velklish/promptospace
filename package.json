@@ -52,7 +52,7 @@
   "dependencies": {
     "yaml": "2.9.1",
     "promptopack": "0.1.0",
-    "promptobus": "0.40.1"
+    "promptobus": "1.0.0"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

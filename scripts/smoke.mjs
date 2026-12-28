@@ -152,7 +152,8 @@ async function smoke() {
   assert.ok(inventory.mcp.some((item) => item.name === 'local'));
   assert.match(readFileSync(path.join(workspace, '.codex/config.toml'), 'utf8'), /promptospace-local/);
   assert.match(await cli('rules'), /skills.local\/my-voice/);
-  assert.match(await cli('promptobus', '--version'), new RegExp(read('package.json').dependencies.promptobus));
+  const busVersion = read('package.json').dependencies.promptobus;
+  assert.equal(await cli('promptobus', '--version'), `promptospace promptobus ${busVersion}`);
   assert.equal(JSON.parse(await cli('status')).active, base);
   assert.deepEqual(JSON.parse(await cli('doctor')).issues, []);
   for (const name of ['node_modules', 'package.json', 'package-lock.json'])

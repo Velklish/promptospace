@@ -62,7 +62,9 @@ The optional [voice profile and calibration guide](profiles/my-voice/README.md) 
 
 Use `pspace clone URL`, `pspace path REPOSITORY` and `pspace fresh [REPOSITORY]` with checkouts in `repos/` and `external/`. The default routing policy places new clones in `external/`. Use `sandbox/` for experiments. Add `--no-fresh` to `path` for lookup only, or `--clone` to allow cloning. `pspace project-root [DIRECTORY]` resolves the Git root. `pspace doctor-zone` inspects the checkout zones.
 
-`pspace promptobus help` shows the commands exposed by the embedded host. Manage project hooks through `sync` and `prepare`. Technical tasks exclude personal voice instructions. Author context requires a task with the corresponding purpose.
+`pspace promptobus help` shows the commands exposed by the embedded host. Technical tasks exclude personal voice instructions. Author context requires a task with the corresponding purpose.
+
+`sync` and `prepare` install Promptobus guards for Claude Code and Codex. Promptobus 1.0.0 retired Cursor. Providers can still supply Cursor hooks for Cursor and Grok Build through `.cursor/hooks.json`. The pinned delivery engine does not install native Grok Build or Antigravity guards.
 
 ## Embed the CLI
 
@@ -124,6 +126,10 @@ npm run smoke
 
 Before release assets are available, pass a directory containing both pinned tarballs to `node scripts/bootstrap.mjs DIRECTORY`. The disposable install checks their SHA-512 digests against the committed lock. Build outputs, the three audited archives, installer files and checksums are under `release/`. The smoke test uses a new home, an empty npm cache and a loopback release server.
 
-Use `npm run pin -- --promptobus 1.0.0` to adopt a published package, or add `--sha FULL_COMMIT` when the upstream tag has no package asset. Use `--promptopack VERSION` for the delivery engine. The command regenerates both locks. For a source pin, `vendor.json` records the tag and commit. The build verifies their correspondence, builds a temporary copy without source comments, removes the source-only contribution reference and packs it with lifecycle scripts disabled. The build recompresses the generated tar streams with a pinned encoder so builds of Node that use different zlib implementations produce identical assets. It never recompresses downloaded release dependencies. The standalone distribution omits the two parser package readmes with references outside the runtime. Licenses remain included.
+Use `npm run pin -- --promptobus 1.0.0` to adopt a published package, or add `--sha FULL_COMMIT` when the upstream tag has no package asset. Use `--promptopack VERSION` for the delivery engine. The command regenerates both locks.
+
+For a source pin, the build verifies the tag and commit in `vendor.json` and compiles a temporary copy with lifecycle scripts disabled. For Promptobus 1.0.0 it annotates the RPC unsubscribe callback so the declaration uses the default `EventEmitter` type for the consumer's Node version. This leaves the emitted JavaScript unchanged. The build copies the prompt README, extracts the two static launcher templates without executing the upstream build script, and omits source comments and the contribution reference.
+
+The build recompresses the generated tar streams with a pinned encoder so builds of Node that use different zlib implementations produce identical assets. It never recompresses downloaded release dependencies. The standalone distribution omits the two parser package readmes with references outside the runtime. Licenses remain included.
 
 A stable tag must match the package version and point to a commit on `main`. Release candidates may also come from a maintainer's `rc/*` branch. The release workflow checks history, runtime versions, archive contents and offline installation before publishing.
