@@ -11,9 +11,9 @@
     "npm run check:dist",
     "npm run check:lock",
     "npm test",
-    "node scripts/audit-public.mjs --staged",
-    "node scripts/audit-public.mjs",
-    "node scripts/audit-public.mjs --history",
+    "node scripts/audit-public.mts --staged",
+    "node scripts/audit-public.mts",
+    "node scripts/audit-public.mts --history",
     "npm run audit:pack",
     "npm run smoke"
   ],

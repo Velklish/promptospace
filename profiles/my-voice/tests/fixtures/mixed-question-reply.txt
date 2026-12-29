@@ -1,3 +1,0 @@
-<send_user_message_question_reply>
-[{"question":"Agent-authored wording must not become a user sample","answer":"A synthetic user answer"}]
-</send_user_message_question_reply>

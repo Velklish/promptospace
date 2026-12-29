@@ -19,11 +19,6 @@ import { physical, readText } from '../store/files.js';
 import { choices } from './choices.js';
 import { connections } from './mcp.js';
 
-export const voiceCalibration = path.resolve(
-  import.meta.dirname,
-  '../../profiles/my-voice/skills/my-voice-calibrate',
-);
-
 function selectSkill(skill: Skill, prefs: ReturnType<typeof choices>, required: Set<string>) {
   const text = readFileSync(physical(skill.dirAbs, 'SKILL.md'), 'utf8');
   const metadata = parseFrontmatter(text);
@@ -64,7 +59,6 @@ export async function collect(context: WorkspaceContext, config: WorkspaceCliCon
   const local = physical(root, 'skills.local', true);
   const sources: SkillSource[] = [
     { ...skillSource(local, 'local'), overrides: prefs.overrides },
-    skillSource(path.dirname(voiceCalibration), 'voice'),
     skillSource(
       path.resolve(path.dirname(fileURLToPath(import.meta.resolve('promptobus'))), '../skills'),
       'promptobus',
@@ -103,8 +97,6 @@ export async function collect(context: WorkspaceContext, config: WorkspaceCliCon
     .filter(({ name }) => requiredSkills.has(name) || !prefs.disabled.has(name))
     .map((item) => selectSkill(item, prefs, requiredSkills));
   const rules = [...bundledAssets.workspaceRules, ...content.flatMap(({ data }) => data.rules ?? [])];
-  const voice = skills.find((item) => item.name === 'my-voice');
-  if (voice) rules.push(path.join(voice.dirAbs, 'SKILL.md'));
   const mcp = connections(
     root,
     cli,

@@ -1,6 +1,6 @@
 {
   "name": "promptospace",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A personal workspace for coding assistants",
   "type": "module",
   "author": "Velklish",
@@ -30,32 +30,31 @@
   "files": [
     "bin",
     "dist",
-    "profiles/my-voice/skills",
-    "profiles/my-voice/README.md",
     "production-lock.json"
   ],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit && tsc --ignoreConfig --noEmit --strict --module NodeNext test/contract.mts",
-    "check:dist": "node scripts/check-dist.mjs",
-    "check:imports": "node scripts/check-imports.mjs",
-    "lock": "node scripts/production-lock.mjs --write",
-    "check:lock": "node scripts/production-lock.mjs",
-    "test": "node --test \"test/**/*.test.mjs\" && python3 -B -m unittest discover -s profiles/my-voice/tests",
-    "audit:pack": "node scripts/build-standalone.mjs --audit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "check:dist": "node scripts/check-dist.mts",
+    "check:imports": "node scripts/check-imports.mts",
+    "lock": "node scripts/production-lock.mts --write",
+    "check:lock": "node scripts/production-lock.mts",
+    "test": "node --test \"test/**/*.test.mts\"",
+    "audit:pack": "node scripts/build-standalone.mts --audit",
     "format": "prettier --write src test scripts bin .github",
     "check:format": "prettier --check src test scripts bin .github",
-    "standalone": "node scripts/build-standalone.mjs",
-    "smoke": "node scripts/smoke.mjs",
-    "pin": "node scripts/pin-releases.mjs"
+    "standalone": "node scripts/build-standalone.mts",
+    "smoke": "node scripts/smoke.mts",
+    "pin": "node scripts/pin-releases.mts"
   },
   "dependencies": {
     "yaml": "2.9.1",
-    "promptopack": "0.2.0",
-    "promptobus": "1.0.0"
+    "promptopack": "0.3.0",
+    "promptobus": "1.0.1"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "@types/pako": "2.0.4",
     "backslop": "https://codeload.github.com/Velklish/backslop/tar.gz/refs/tags/v2.0.1",
     "pako": "2.1.0",
     "prettier": "3.6.2",

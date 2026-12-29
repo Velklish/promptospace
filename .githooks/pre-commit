@@ -6,4 +6,4 @@ for variable in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
     *) echo "Expected the repository owner's GitHub noreply identity" >&2; exit 1 ;;
   esac
 done
-node scripts/audit-public.mjs --staged
+node scripts/audit-public.mts --staged

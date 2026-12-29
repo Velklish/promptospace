@@ -21,12 +21,12 @@ jobs:
           node-version: 26.13.0
           registry-url: https://registry.npmjs.org
       - id: source
-        run: node scripts/release-source.mjs >> "$GITHUB_OUTPUT"
+        run: node scripts/release-source.mts >> "$GITHUB_OUTPUT"
       - name: Configure repository identity
         run: |
           git config --local user.name Velklish
           git config --local user.email 51789837+Velklish@users.noreply.github.com
-      - run: node scripts/bootstrap.mjs
+      - run: node scripts/bootstrap.mts
       - run: npx --no-install backslop gates
       - run: cd release && sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@v4

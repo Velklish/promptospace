@@ -19,5 +19,5 @@ jobs:
         run: |
           git config --local user.name Velklish
           git config --local user.email 51789837+Velklish@users.noreply.github.com
-      - run: node scripts/bootstrap.mjs
+      - run: node scripts/bootstrap.mts
       - run: npx --no-install backslop gates

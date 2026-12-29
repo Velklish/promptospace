@@ -27,4 +27,3 @@ export type {
   WorkspaceContext,
 } from './seams/contracts.js';
 export type { UpdateChannel, Release } from './store/update.js';
-export { voiceCalibration } from './inventory/catalog.js';
