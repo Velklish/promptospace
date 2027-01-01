@@ -71,7 +71,7 @@ Local skills are available by name. To share instructions with every participant
 
 ## Manage trusted extensions
 
-Extensions execute in the CLI process. `pspace extension add SPEC [--version VERSION] [--integrity SHA512] [--standalone]` installs a package from the host's registry scope (default `@promptospace`). A direct HTTPS archive requires an explicit `sha512-` integrity value. Archives contain a `package/` tree with a self-contained JavaScript entry. Installation verifies bytes and declarations without running package scripts.
+Extensions execute in the CLI process. `pspace extension add SPEC [--version VERSION] [--integrity SHA512] [--standalone]` installs a package from the host's registry scope (default `@promptospace`). The registry must serve npm package metadata and HTTPS archives from the same origin. Without `--version`, the `latest` tag must point to a stable version. A direct HTTPS archive requires an explicit `sha512-` integrity value. Archives contain a `package/` tree with a self-contained JavaScript entry. Installation verifies bytes and declarations without running package scripts.
 
 Use `extension list [--json]`, `extension enable ID` and `extension disable ID`. An explicit workspace `extensions` array, even `[]`, takes precedence over the host key and legacy defaults. Only bare IDs are accepted. Without either key, legacy packages are active unless a managed package has the same ID. Outside a workspace, use `--standalone` on add, enable or disable, or `pspace --extension ID COMMAND` for one invocation.
 
@@ -95,7 +95,7 @@ export default {
 };
 ```
 
-For `moduleValidators` and `workspaceValidators`, declare arrays of keys and export arrays of `{ key, validate }`. Export `doctorChecks` as an array of functions returning issues with `severity` and `message`. Use `requireWorkspaceRoot(ctx)` when a command needs a workspace.
+For `moduleValidators` and `workspaceValidators`, declare arrays of keys in the manifest and export maps of functions, for example `moduleValidators: { notes(section, ctx) { return []; } }`. Validators cannot replace core fields. Export `doctorChecks` as an array of functions returning issues with `severity` and `message`. Doctor runs them; smoke skips them. Use `requireWorkspaceRoot(ctx)` when a command needs a workspace.
 
 ## Navigate and coordinate
 
@@ -125,7 +125,8 @@ process.exitCode = await cli.run(process.argv.slice(2));
 - Register additional `HarnessAdapter` entries through `adapters`. Built-in targets use the workspace transaction. Additional adapters publish their own ownership records after that transaction. Machine hooks require an explicit trust policy.
 - `WorkspacePolicyHooks` controls host routing, MCP policy (default secret prefix `MCP_SECRET_`), machine hook trust, release discovery and extra doctor and smoke checks.
 - `createBusHost`, `collect` and `runBus` are reusable independently. `policy.bus` can require a review skill, exclude rules and skills by task purpose, supply the memory section, or refuse reviewers with incomplete write-tool declarations.
-- The legacy `extensions: { installRoot, confirmedRoot, packages }` option accepts only v1 packages. Both roots must identify the same confirmed absolute physical directory. Package names normalize to unscoped lowercase IDs with dots and underscores replaced by dashes. Set `policy.hostExtensionManifestKey` for legacy host packages and `policy.hostWorkspaceExtensionsKey` for their workspace selection key.
+- `policy.extensionRegistryUrl` defaults to `https://registry.npmjs.org`. With `extensionScope: '@sample'` and `extensionPackagePrefix: 'ext-'`, `notes` resolves to `@sample/ext-notes`. Explicit package names must match both the scope and prefix.
+- Set `policy.hostExtensionManifestKey` to read v1 or v2 metadata under a host key and `policy.hostWorkspaceExtensionsKey` for the workspace selection key. The legacy `extensions: { installRoot, confirmedRoot, packages }` option accepts only v1 packages. Both roots must identify the same confirmed absolute physical directory. Package names normalize to unscoped lowercase IDs with dots and underscores replaced by dashes.
 
 For a package named `greeting`, place the following manifest and `main.mjs` in the `greeting` directory inside that root.
 
@@ -151,6 +152,25 @@ export default {
 The upstream bus CLI may terminate the current process on invalid input. Use a child process when embedding that command in a long-running application.
 
 The dispatcher provides `cli.reservedCommands`. An extension may also expose section validators and doctor checks. Import workspace zones, checkout paths, URL parsing, project matching, Git operations and status checks from `promptospace/navigation`. Runtime entry helpers live in `promptospace/runtime`.
+
+### Manage the store from a host
+
+Import the store helpers from `promptospace`. `readExtensionStore(host)` verifies the store without executing code and returns `confirmedRoot`, `installed`, `schemaVersion` and non-overridden `legacyIds`. For a host with its own workspace transaction:
+
+```js
+const host = { home, cli: 'promptospace', config: { policy } };
+await withExtensionStoreLock(host, async (lock) => {
+  const { installed, legacyIds } = readExtensionStore(host);
+  if (!Object.hasOwn(installed, 'notes') && !legacyIds.includes('notes')) {
+    await stageExtensionInstall(lock, { spec: 'notes', reserved: cli.reservedCommands });
+  }
+  const { extensions, missing } = await activeExtensions(host, cli.reservedCommands, false, ['notes']);
+  if (missing.length) throw Error(missing.join('\n'));
+  await commitWorkspace(extensions);
+});
+```
+
+`stageExtensionInstall` and `removeExtensionFromStore(lock, id, { root, force })` publish store changes immediately. Neither writes the workspace marker. The host owns the workspace commit and any compensation if it fails. The lock expires when the callback returns.
 
 ## Build from source
 

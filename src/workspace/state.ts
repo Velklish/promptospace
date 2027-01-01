@@ -157,7 +157,7 @@ export function openWorkspace(
     document.schemaVersion === 3 || policy?.allowEmptyTools === true,
   );
   for (const extension of extensions) {
-    for (const { key, validate } of extension.workspaceValidators ?? []) {
+    for (const [key, validate] of Object.entries(extension.workspaceValidators ?? {})) {
       if (!Object.hasOwn(document, key)) continue;
       const issues = validate(Reflect.get(document, key), { root, cli });
       if (issues?.length)

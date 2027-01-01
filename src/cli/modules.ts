@@ -34,7 +34,9 @@ function lint(request: Request, args: string[]) {
     root && (policy?.mandatoryBaseName || request.document().modules?.some((m) => m.role === 'base'))
       ? readBaseSelection(root, policy)
       : null;
-  const validators = request.extensions.flatMap((extension) => extension.moduleValidators ?? []);
+  const validators = request.extensions.flatMap((extension) =>
+    Object.entries(extension.moduleValidators ?? {}).map(([key, validate]) => ({ key, validate })),
+  );
   const issues = validateModuleSections(directory(request, positionals), validators, { policy, baseSelection });
   let failed = request.missing.length > 0;
   for (const issue of issues) {

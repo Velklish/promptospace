@@ -15,9 +15,12 @@ export function packageId(pkg: string) {
   return validName(pkg.split('/').at(-1)!.toLowerCase().replace(/[._]/g, '-'));
 }
 
-function names(value: unknown): string[] {
+function names(value: unknown, command = false): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some((x) => typeof x !== 'string' || !validName(x)))
+  if (
+    !Array.isArray(value) ||
+    value.some((x) => typeof x !== 'string' || !(command ? validName(x) : /^[a-z][a-z0-9._-]*$/i.test(x)))
+  )
     throw Error('Invalid extension declarations');
   return value;
 }
@@ -30,22 +33,22 @@ export function declareExtension(directory: string, hostKey?: string, legacy = f
   const meta = host ? pkg[hostKey] : pkg.promptospace;
   if (
     !record(meta) ||
-    (meta.apiVersion !== 1 && (legacy || host || meta.apiVersion !== 2)) ||
+    (meta.apiVersion !== 1 && (legacy || meta.apiVersion !== 2)) ||
     typeof meta.entry !== 'string' ||
     !/\.m?js$/.test(meta.entry)
   )
     throw Error('Invalid extension metadata');
-  const kind = host ? 'host' : meta.apiVersion === 1 ? 'legacy' : 'v2';
+  const kind = meta.apiVersion === 2 ? 'v2' : host ? 'host' : 'legacy';
   if (
     meta.doctorChecks !== undefined &&
     (typeof meta.doctorChecks !== 'number' || !Number.isSafeInteger(meta.doctorChecks) || meta.doctorChecks < 0)
   )
     throw Error('Invalid doctor check count');
   const id = kind === 'legacy' && typeof pkg.name === 'string' ? packageId(pkg.name) : meta.id;
-  if (typeof id !== 'string' || !validName(id) || (!host && typeof pkg.name !== 'string'))
+  if (typeof id !== 'string' || !validName(id) || (kind !== 'host' && typeof pkg.name !== 'string'))
     throw Error('Invalid extension id');
   const file = physical(directory, meta.entry, false, true);
-  const one = (x: unknown) => (x === undefined ? [] : names([x]));
+  const one = (x: unknown) => (x === undefined ? [] : [x]);
   if (kind === 'legacy' && !Array.isArray(meta.commands)) throw Error('Invalid extension commands');
   return {
     id,
@@ -55,8 +58,8 @@ export function declareExtension(directory: string, hostKey?: string, legacy = f
     file,
     pkg: pkg.name,
     version: pkg.version,
-    commands: host ? one(meta.command) : names(meta.commands),
-    modules: host ? one(meta.moduleSchema) : names(meta.moduleValidators),
+    commands: names(kind === 'host' ? one(meta.command) : meta.commands, true),
+    modules: names(kind === 'host' ? one(meta.moduleSchema) : meta.moduleValidators),
     workspace: names(meta.workspaceValidators),
     checks: meta.doctorChecks,
   };
@@ -74,24 +77,51 @@ export function legacyRoot(install: ExtensionInstall) {
   return physical(path.dirname(confirmedRoot), path.basename(confirmedRoot), true, true);
 }
 
+const workspaceKeys = [
+  'version',
+  'schemaVersion',
+  'distribution',
+  'tools',
+  'modules',
+  'overrides',
+  'recommendations',
+  'extensions',
+  'nodeVersion',
+];
+
 export function checkBatch(entries: Declaration[], reserved: readonly string[]) {
   const sets = {
     commands: new Set(reserved),
     modules: new Set([
+      'schemaVersion',
       'name',
       'version',
+      'baseContract',
+      'minCli',
       'role',
-      'rules',
-      'skills',
-      'review',
+      'workspaceOnly',
+      'machineHooks',
       'diagnostics',
       'description',
       'owners',
+      'gitlabGroups',
+      'rules',
+      'review',
+      'skills',
+      'externalSkills',
+      'explicitOnlySkills',
+      'requiredEnv',
+      'appliesTo',
       'requires',
       'supersedes',
       'budget',
+      'declaredExtensions',
+      'movedRepos',
+      'installer',
+      'ownerNamespace',
+      'legacyStableHomeKey',
     ]),
-    workspace: new Set<string>(),
+    workspace: new Set(workspaceKeys),
   };
   const ids = new Set<string>();
   for (const entry of entries) {
@@ -112,7 +142,7 @@ export function checkBatch(entries: Declaration[], reserved: readonly string[]) 
 function mismatch(): never {
   throw Error('Extension contract mismatch');
 }
-function functions(value: unknown) {
+function functions(value: unknown): value is Record<string, unknown> {
   return record(value) && Object.values(value).every((fn) => typeof fn === 'function');
 }
 function workspace(ctx: ExtensionCommandContext) {
@@ -122,6 +152,7 @@ function workspace(ctx: ExtensionCommandContext) {
 function adaptLegacy(id: string, value: CliExtension): CliExtensionV2 {
   if (!functions(value.commands) || (value.validators !== undefined && !functions(value.validators)))
     mismatch();
+  if (Object.keys(value.validators ?? {}).some((key) => workspaceKeys.includes(key))) mismatch();
   return {
     id,
     apiVersion: 2,
@@ -134,7 +165,7 @@ function adaptLegacy(id: string, value: CliExtension): CliExtensionV2 {
         },
       ]),
     ),
-    workspaceValidators: Object.entries(value.validators ?? {}).map(([key, validate]) => ({ key, validate })),
+    workspaceValidators: value.validators,
     doctorChecks: value.doctorChecks?.map(
       (check) => async (ctx) =>
         ctx.root === null
@@ -171,15 +202,12 @@ function adaptHost(id: string, value: Record<string, unknown>): CliExtensionV2 {
     )
       mismatch();
     const { key, validate } = moduleSchema;
-    result.moduleValidators = [
-      {
-        key,
-        validate: (section, ctx) =>
-          ctx.baseSelection === null
-            ? [{ message: `legacy-validator-requires-workspace: ${key}` }]
-            : validate.call(moduleSchema, section, ctx),
-      },
-    ];
+    result.moduleValidators = {
+      [key]: (section, ctx) =>
+        ctx.baseSelection === null
+          ? [{ message: `legacy-validator-requires-workspace: ${key}` }]
+          : validate.call(moduleSchema, section, ctx),
+    };
   }
   if (doctorCheck !== undefined) {
     if (typeof doctorCheck !== 'function') mismatch();
@@ -193,14 +221,7 @@ function matches(expected: string[], actual: string[]) {
 }
 function validators(expected: string[], actual: unknown) {
   if (actual === undefined) return expected.length === 0;
-  return (
-    Array.isArray(actual) &&
-    actual.every((v) => record(v) && typeof v.validate === 'function') &&
-    matches(
-      expected,
-      actual.map((v) => v.key),
-    )
-  );
+  return functions(actual) && matches(expected, Object.keys(actual));
 }
 
 export async function loadExtensions(entries: Declaration[], reserved: readonly string[]) {

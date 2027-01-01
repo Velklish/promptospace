@@ -5,7 +5,16 @@ import path from 'node:path';
 import test from 'node:test';
 import { create } from 'tar';
 import manifest from '../../../package.json' with { type: 'json' };
-import { createWorkspaceCli, type WorkspaceCliConfig } from 'promptospace';
+import {
+  activeExtensions,
+  createWorkspaceCli,
+  readExtensionStore,
+  removeExtensionFromStore,
+  stageExtensionInstall,
+  withExtensionStoreLock,
+  type ExtensionStoreHost,
+  type WorkspaceCliConfig,
+} from 'promptospace';
 import { put, scratch } from '../../support/fixtures.mts';
 
 const url = 'https://example.test/extension.tgz';
@@ -34,22 +43,50 @@ function setup(t: test.TestContext, options: WorkspaceCliConfig = {}) {
     };
   let bytes: Buffer;
   let metadata: unknown;
+  const requests: string[] = [];
+  const registryArchive = 'https://registry.npmjs.org/extension.tgz';
   t.mock.method(globalThis, 'fetch', async (address: string) => {
-    if (address === url) return new Response(new Uint8Array(bytes));
-    assert.equal(address, 'https://registry.npmjs.org/%40sample%2Fnotes/1.0.0');
+    requests.push(address);
+    if (address === url || address === registryArchive) return new Response(new Uint8Array(bytes));
+    if (
+      ![
+        'https://registry.npmjs.org/%40sample%2Fnotes',
+        'https://example.test/registry/%40sample%2Fext-notes',
+      ].includes(address)
+    )
+      return new Response(null, { status: 404 });
     return Response.json(metadata);
   });
-  const pack = (body = code, manifest: object = { promptospace: v2 }, integrityOverride?: string) => {
+  const pack = (
+    body = code,
+    manifest: object = { promptospace: v2 },
+    {
+      name = '@sample/notes',
+      version = '1.0.0',
+      latest = version,
+      tarball = registryArchive,
+      integrityOverride,
+    }: {
+      name?: string;
+      version?: string;
+      latest?: string | null;
+      tarball?: string;
+      integrityOverride?: string;
+    } = {},
+  ) => {
     const cwd = scratch(t);
-    const name = '@sample/notes';
-    put(cwd, 'package/package.json', JSON.stringify({ name, version: '1.0.0', ...manifest }));
+    put(cwd, 'package/package.json', JSON.stringify({ name, version, ...manifest }));
     put(cwd, 'package/main.mjs', body);
     put(cwd, 'package/data/nested.txt', 'text');
     const file = path.join(cwd, 'archive.tgz');
     create({ file, cwd, gzip: true, portable: true, sync: true }, ['package']);
     bytes = readFileSync(file);
     const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-    metadata = { name, version: '1.0.0', dist: { integrity: integrityOverride ?? integrity, tarball: url } };
+    metadata = {
+      name,
+      'dist-tags': latest ? { latest } : {},
+      versions: { [version]: { name, version, dist: { integrity: integrityOverride ?? integrity, tarball } } },
+    };
     return ['extension', 'add', url, '--integrity', integrity];
   };
   return {
@@ -60,6 +97,8 @@ function setup(t: test.TestContext, options: WorkspaceCliConfig = {}) {
     registry,
     store,
     invoke,
+    requests,
+    reserved: cli.reservedCommands,
     pack,
     inside: invoke(root),
     outside: invoke(home),
@@ -88,6 +127,7 @@ test('only explicit or standalone installs run outside; doctor owns checks in al
     assert.deepEqual(doc.extensionIssues, [{ severity: 'warning', message, extensionId: 'notes' }]);
   };
   check(await inside('doctor'), root);
+  assert.deepEqual(JSON.parse(await inside('smoke')), { root, checks: 0, issues: [], warnings: [] });
   check(await outside('doctor'), 'standalone');
   const host = createWorkspaceCli({ home, diagnose: async () => ['host issue'] });
   const combined = await invoke(root, 1, host)('doctor');
@@ -108,7 +148,7 @@ test('the store verifies registry and URL integrity, rejects links and checks th
   const loaded = path.join(home, 'loaded');
   const body = `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(loaded)},'yes'); ${code}`;
   const bad = 'sha512-' + Buffer.alloc(64).toString('base64');
-  pack(body, undefined, bad);
+  pack(body, undefined, { integrityOverride: bad });
   const add = ['extension', 'add', 'notes', '--version', '1.0.0', '--standalone'];
   assert.match(await fail('extension', 'add', url), /--integrity/);
   assert.match(await fail('extension', 'add', '@other/notes'), /scope/);
@@ -136,11 +176,120 @@ test('the store verifies registry and URL integrity, rejects links and checks th
   await inside('extension', 'enable', 'notes');
   put(folder, 'data/nested.txt', 'evil');
   await inside('status');
+  assert.throws(() => readExtensionStore({ home, cli: 'promptospace', config: {} }), /reinstall/);
   assert.match(await fail('show'), /reinstall/);
   assert(!existsSync(loaded));
   put(folder, 'data/nested.txt', 'text');
   await outside('show');
   assert(existsSync(loaded));
+});
+
+test('a scoped registry serves packuments and only explicit versions can select a candidate', async (t) => {
+  const { pack, requests, outside, fail, registry } = setup(t, {
+    policy: {
+      extensionScope: '@sample',
+      extensionRegistryUrl: 'https://example.test/registry///',
+      extensionPackagePrefix: 'ext-',
+      hostExtensionManifestKey: 'hostPlugin',
+    },
+  });
+  const add = ['extension', 'add'];
+  const pkg = { name: '@sample/ext-notes', tarball: url };
+  const endpoint = 'https://example.test/registry/%40sample%2Fext-notes';
+  assert.match(await fail(...add, '@sample/notes'), /scope/);
+  assert.deepEqual(requests, []);
+  pack(code, { hostPlugin: v2 }, pkg);
+  await outside(...add, 'notes');
+  assert.deepEqual(requests, [endpoint, url]);
+  assert.equal(read(registry).installed.notes.package, pkg.name);
+  assert.equal(JSON.parse(await outside('--extension', 'notes', 'show')).root, null);
+  const version = '1.1.0-rc.1';
+  pack(code, undefined, { ...pkg, version });
+  assert.match(await fail(...add, 'notes'), /stable latest/);
+  assert.match(await fail(...add, 'notes', '--version', '1.0.0'), /identity/);
+  await outside(...add, pkg.name, '--version', version);
+  assert.equal(read(registry).installed.notes.activeVersion, version);
+  pack(code, undefined, { ...pkg, latest: null });
+  assert.match(await fail(...add, 'notes'), /stable latest/);
+  pack(code, undefined, { ...pkg, tarball: 'https://elsewhere.test/notes.tgz' });
+  assert.match(await fail(...add, 'notes'), /registry origin/);
+  pack(code, undefined, { ...pkg, tarball: 'http://example.test/notes.tgz' });
+  assert.match(await fail(...add, 'notes'), /Expected HTTPS/);
+  assert.deepEqual(requests.slice(-3), [endpoint, endpoint, endpoint]);
+});
+
+test('hosts can install, activate and remove under one lock without writing a workspace', async (t) => {
+  const { home, root, base, pack, outside, reserved, store } = setup(t);
+  const host: ExtensionStoreHost = { home, cli: 'promptospace', config: {} };
+  const confirmedRoot = path.join(base, 'extensions');
+  const packages = ['notes', 'older'];
+  put(base, 'extensions.json', JSON.stringify({ confirmedRoot, packages }));
+  for (const name of packages) {
+    put(
+      confirmedRoot,
+      `${name}/package.json`,
+      JSON.stringify({ name, promptospace: { apiVersion: 1, commands: [], entry: 'main.mjs' } }),
+    );
+    put(confirmedRoot, `${name}/main.mjs`, "throw Error('Legacy code must not run')");
+  }
+  await outside('init', root);
+  const workspace = path.join(root, marker);
+  const before = readFileSync(workspace, 'utf8');
+  const integrity = pack().at(-1);
+  assert.deepEqual(readExtensionStore(host).legacyIds, packages);
+  const expired = await withExtensionStoreLock(host, async (lock) => {
+    await assert.rejects(
+      withExtensionStoreLock(host, () => assert.fail('Second writer admitted')),
+      /locked/,
+    );
+    const installed = await stageExtensionInstall(lock, { spec: url, integrity, reserved });
+    const snapshot = readExtensionStore(host);
+    assert.equal(snapshot.confirmedRoot, store);
+    assert.deepEqual(snapshot.installed.notes, installed);
+    assert.deepEqual(snapshot.legacyIds, ['older']);
+    const { extensions, missing } = await activeExtensions(host, reserved, false, ['notes']);
+    assert.deepEqual(missing, []);
+    assert.equal(extensions[0].commands?.show.summary, 'Show notes');
+    assert.equal(readFileSync(workspace, 'utf8'), before);
+    removeExtensionFromStore(lock, 'notes');
+    return lock;
+  });
+  assert.throws(() => removeExtensionFromStore(expired, 'notes'), /expired/);
+  assert.deepEqual(readExtensionStore(host).installed, {});
+  assert.deepEqual(readExtensionStore(host).legacyIds, packages);
+  assert.equal(readFileSync(workspace, 'utf8'), before);
+});
+
+test('workspace and module validators cannot shadow core or forbidden keys', async (t) => {
+  const { pack, fail, registry } = setup(t);
+  for (const [field, keys] of Object.entries({
+    workspaceValidators: ['tools', 'nodeVersion', 'schemaVersion', 'extensions'],
+    moduleValidators: [
+      'baseContract',
+      'machineHooks',
+      'externalSkills',
+      'installer',
+      'ownerNamespace',
+      'legacyStableHomeKey',
+    ],
+  })) {
+    for (const key of keys) {
+      const archive = pack(code, { promptospace: { ...v2, [field]: [key] } });
+      assert.equal(await fail(...archive), `Reserved validator: ${key}`);
+    }
+  }
+  assert(!existsSync(registry));
+});
+
+test('validator exports must be functions keyed exactly as declared', async (t) => {
+  const { pack, outside, fail } = setup(t);
+  const invalid = ["[{key:'notes', validate(){return []}}]", '{other(){return []}}', '{notes:true}'];
+  for (const [index, validators] of invalid.entries()) {
+    const body = `export default {apiVersion:2,id:'notes',moduleValidators:${validators}}`;
+    const promptospace = { apiVersion: 2, id: 'notes', entry: 'main.mjs', moduleValidators: ['notes'] };
+    await outside(...pack(body, { promptospace }, { version: `1.0.${index}` }), '--standalone');
+    assert.match(await fail('help'), /contract mismatch/);
+  }
 });
 
 test('declarations are checked as a batch and export mismatches stop dispatch', async (t) => {
@@ -184,8 +333,8 @@ test('workspace consent survives forced removal and missing extensions do not bl
 
 test('standalone base lint provides a null selection and requires declared validators on demand', async (t) => {
   const { root, outside, fail, pack, inside, invoke } = setup(t, {
-    workspace: { team: 'example' },
-    policy: { passthroughWorkspaceKeys: ['team'] },
+    workspace: { teamName: 'example' },
+    policy: { passthroughWorkspaceKeys: ['teamName'], hostExtensionManifestKey: 'hostPlugin' },
   });
   const manifest = {
     schemaVersion: 3,
@@ -202,16 +351,16 @@ test('standalone base lint provides a null selection and requires declared valid
   assert.match(await outside(...lint), /Extension not loaded/);
   assert.match(await fail(...lint, '--require-extensions'), /Extension not loaded/);
   const body = `export default {apiVersion:2,id:'notes',
-    moduleValidators:[{key:'notes',validate(value,ctx){return value==='ok' && ctx.baseSelection===null?[]:[{message:'Unexpected selection'}]}}],
-    workspaceValidators:[{key:'team',validate(value,ctx){return value==='example' && ctx.cli==='promptospace'?[]:[{message:'Invalid team'}]}}]}`;
+    moduleValidators:{notes(value,ctx){return value==='ok' && ctx.baseSelection===null?[]:[{message:'Unexpected selection'}]}},
+    workspaceValidators:{teamName(value,ctx){return value==='example' && ctx.cli==='promptospace'?[]:[{message:'Invalid team'}]}}}`;
   await outside(
     ...pack(body, {
-      promptospace: {
+      hostPlugin: {
         apiVersion: 2,
         id: 'notes',
         entry: 'main.mjs',
         moduleValidators: ['notes'],
-        workspaceValidators: ['team'],
+        workspaceValidators: ['teamName'],
       },
     }),
     '--standalone',
@@ -221,8 +370,8 @@ test('standalone base lint provides a null selection and requires declared valid
   await inside('extension', 'enable', 'notes');
   await inside('inventory');
   const doc = read(path.join(root, marker));
-  assert.equal(doc.team, 'example');
-  put(root, marker, JSON.stringify({ ...doc, team: 0 }));
+  assert.equal(doc.teamName, 'example');
+  put(root, marker, JSON.stringify({ ...doc, teamName: 0 }));
   assert.match(await invoke(root, 1)('inventory'), /Invalid team/);
 });
 

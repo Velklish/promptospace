@@ -9,7 +9,7 @@ import type {
   MachineHook,
   TransactionParticipant,
   ModuleHostPolicy,
-  ModuleSectionValidator,
+  ModuleValidationContext,
   ModuleValidationIssue,
   ResolveModuleBundleOptions,
   ResolvedModuleBundle,
@@ -80,6 +80,8 @@ export interface WorkspacePolicyHooks extends ModuleHostPolicy {
   allowEmptyTools?: boolean;
   hostWorkspaceExtensionsKey?: string;
   extensionScope?: string;
+  extensionRegistryUrl?: string;
+  extensionPackagePrefix?: string;
   moduleOptions?: Omit<ResolveModuleBundleOptions, 'policy'>;
   resolveModule?(name: string): WorkspaceModuleEntry;
   bus?: BusPolicy;
@@ -125,11 +127,15 @@ export interface CliExtensionV2 {
   apiVersion: 2;
   id: string;
   commands?: Record<string, { summary: string; run(ctx: ExtensionCommandContext): number | Promise<number> }>;
-  moduleValidators?: readonly ModuleSectionValidator[];
-  workspaceValidators?: readonly {
-    key: string;
-    validate(section: unknown, ctx: WorkspaceValidationContext): readonly ModuleValidationIssue[] | void;
-  }[];
+  moduleValidators?: Readonly<
+    Record<string, (section: unknown, ctx: ModuleValidationContext) => readonly ModuleValidationIssue[]>
+  >;
+  workspaceValidators?: Readonly<
+    Record<
+      string,
+      (section: unknown, ctx: WorkspaceValidationContext) => readonly ModuleValidationIssue[] | void
+    >
+  >;
   doctorChecks?: readonly ((
     ctx: ExtensionCommandContext,
   ) => readonly DoctorIssue[] | Promise<readonly DoctorIssue[]>)[];

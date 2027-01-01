@@ -8,7 +8,20 @@ export {
 } from './navigation/api.js';
 export { enterEntrypoint, type RuntimeTarget } from './runtime.js';
 export { createWorkspaceCli } from './seams/builder.js';
+export {
+  activeExtensions,
+  readExtensionStore,
+  withExtensionStoreLock,
+  stageExtensionInstall,
+  removeExtensionFromStore,
+  type ExtensionStoreHost,
+  type ExtensionStoreLock,
+  type ExtensionStoreSnapshot,
+  type ExtensionInstallOptions,
+  type InstalledExtension,
+} from './extensions/manager.js';
 export { requireWorkspaceRoot } from './seams/contracts.js';
+export type { ModuleValidationContext, ModuleValidationIssue } from 'promptopack';
 export { discoverWorkspaceRoot, defaultInitRoot } from './workspace/state.js';
 export { createBusHost, runBus } from './bus/host.js';
 export { collect, type Catalog } from './inventory/catalog.js';

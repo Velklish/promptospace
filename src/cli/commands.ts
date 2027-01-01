@@ -134,7 +134,7 @@ async function diagnose(request: Request, smoke: boolean) {
     }
   }
   const extensionIssues = [];
-  for (const extension of request.extensions) {
+  for (const extension of smoke ? [] : request.extensions) {
     for (const check of extension.doctorChecks ?? []) {
       checks++;
       for (const issue of await check(request.extensionContext())) {
