@@ -1,6 +1,6 @@
 {
   "name": "promptospace",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.0",
   "description": "A personal workspace for coding assistants",
   "type": "module",
   "author": "Velklish",
@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "yaml": "2.9.1",
-    "promptopack": "0.4.0-rc.1",
+    "promptopack": "0.4.0",
     "promptobus": "1.0.1"
   },
   "devDependencies": {
