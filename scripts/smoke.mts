@@ -33,6 +33,7 @@ const requests: string[] = [];
 const files = new Map<string, Buffer | string>();
 const stable = '800.10.0';
 const candidate = '801.0.0-rc.3';
+const previous = '0.2.0';
 let endpoint: string;
 
 async function mockVersion(version: string) {
@@ -78,6 +79,7 @@ const server = createServer((request, response) => {
       ]),
     );
   if (pathname === '/releases/tags/v' + candidate) return response.end(encode(release(candidate, true)));
+  if (pathname === '/releases/tags/v' + previous) return response.end(encode(release(previous, false)));
   if (!files.has(pathname)) response.writeHead(404);
   response.end(files.get(pathname));
 });
@@ -120,14 +122,39 @@ async function smoke() {
     console.log(command, ...args, 'exit 0');
     return result.stdout.trim();
   };
-  const cli = (...args: string[]) => exec('pspace', ...args);
+  const cli = (...args: string[]) => exec('pspace', '--root', workspace, ...args);
   assert.deepEqual(readdirSync(home), []);
   assert.deepEqual(readdirSync(cache), []);
   await exec(path.resolve('release/install.sh'), archive);
   assert.equal(active(), base);
-  assert.equal(await cli('installation'), path.join(store, base));
-  assert.equal(await cli('--version'), base);
-  assert.equal(await cli('init'), workspace);
+  assert.equal(await exec('pspace', 'installation'), path.join(store, base));
+  assert.equal(await exec('pspace', '--version'), base);
+  await exec('pspace', 'update', '--version', previous);
+  const old = await exec('pspace', 'init', 'existing');
+  const marker = (root: string) => readFileSync(path.join(root, '.agents/workspace.json'), 'utf8');
+  const original = marker(old);
+  assert.equal(JSON.parse(original).schemaVersion, undefined);
+  await exec('pspace', 'rollback');
+  assert.equal(await exec('pspace', 'init'), workspace);
+  const other = await exec('pspace', 'init', 'other');
+  const documents = new Map([
+    [old, original],
+    [workspace, marker(workspace)],
+    [other, marker(other)],
+  ]);
+  for (const root of [workspace, other]) {
+    const doc = JSON.parse(marker(root));
+    assert.equal(doc.version, 1);
+    assert.equal(doc.schemaVersion, 3);
+  }
+  for (const version of [base, previous, base]) {
+    if ((await cli('--version')) !== version) await cli('rollback');
+    assert.equal(await cli('--version'), version);
+    for (const [root, document] of documents) {
+      assert.equal(JSON.parse(await exec('pspace', '--root', root, 'status')).root, root);
+      assert.equal(marker(root), document);
+    }
+  }
   const save = (relative: string, text: string) => {
     const file = path.join(workspace, relative);
     mkdirSync(path.dirname(file), { recursive: true });
@@ -182,8 +209,17 @@ async function smoke() {
 }
 
 try {
-  await extract({ file: archive, cwd: temp, strict: true });
+  const filename = `promptospace-${previous}-standalone.tgz`;
+  const fixture = path.resolve('release/inputs', filename);
+  const bytes = readFileSync(fixture);
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  assert.equal(digest, 'c9c22e454b76f8e01cf113d22fd3d3003d054f3b2983e4e181f929f57d747fb1');
+  files.set(`/${previous}/${filename}`, bytes);
+  files.set(`/${previous}/SHA256SUMS`, `${digest}  ${filename}\n`);
+  await extract({ file: fixture, cwd: temp, strict: true });
   await mockVersion(stable);
+  rmSync(path.join(temp, 'package'), { recursive: true });
+  await extract({ file: archive, cwd: temp, strict: true });
   await mockVersion(candidate);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();

@@ -7,26 +7,29 @@ Keep personal instructions, skills, MCP connections and agent definitions in a w
 Use Node.js 26 or newer and a system `tar`. Put `install.sh`, `install.mjs`, `SHA256SUMS` and the standalone archive from the same trusted release in one directory. Verify the installer against the trusted checksums before running it.
 
 ```sh
-sh install.sh promptospace-0.2.0-standalone.tgz
+sh install.sh promptospace-0.3.0-rc.1-standalone.tgz
 export PATH="$HOME/.agents/bin:$PATH"
 pspace init
+cd "$HOME/Promptospace"
 pspace sync
 pspace status
 pspace doctor
 ```
 
-On Windows run `node install.mjs promptospace-0.2.0-standalone.tgz` and reopen the terminal to pick up the user PATH. The offline installer checks the archive against `SHA256SUMS` and installs the included runtime packages without npm. Set `PSPACE_NODE` to select an existing executable on Unix. With no archive argument, `install.sh` selects Node 26 through fnm when available and fetches the latest stable release from GitHub.
+On Windows run `node install.mjs promptospace-0.3.0-rc.1-standalone.tgz` and reopen the terminal to pick up the user PATH. The offline installer checks the archive against `SHA256SUMS` and installs the included runtime packages without npm. Set `PSPACE_NODE` to select an existing executable on Unix. With no archive argument, `install.sh` selects Node 26 through fnm when available and fetches the latest stable release from GitHub.
 
 `promptospace` and `pspace` share a launcher under `~/.agents/bin`. Shell setup adds this directory to `.zshenv` and `.bashrc`. The launcher uses `~/.agents/node` and follows the atomic `~/.agents/cli/promptospace/current.json` pointer. Keep the selected Node executable available. Project hooks call the stable launcher, so changing the active version leaves their command strings intact.
 
 - `pspace update` selects a stable release and skips drafts and prereleases.
-- `pspace update --version 0.2.0-rc.1` selects an exact version if it exists.
+- `pspace update --version 0.3.0-rc.1` selects an exact version if it exists.
 - `pspace rollback` verifies the previous installation and switches back without downloading anything.
 - `pspace installation` prints the active package directory.
 
 ## Manage a workspace
 
-`pspace init [DIRECTORY] --tools codex,claude` creates the workspace marker and personal directories. Defaults are `~/Promptospace` and `codex`. Commands look for the nearest `.agents/workspace.json`, then fall back to the default directory. Use `pspace --root DIRECTORY COMMAND` to select a workspace explicitly.
+`pspace init [DIRECTORY] --tools codex,claude` creates the workspace marker and personal directories. Defaults are `~/Promptospace` and `codex`. Other native commands look for the nearest `.agents/workspace.json`. Use `pspace --root DIRECTORY COMMAND` to select a workspace explicitly. Outside a workspace, `doctor`, `modules lint`, `install` and standalone extensions can run without a marker.
+
+New native markers contain `version: 1`, `schemaVersion: 3`, `distribution` and `tools`. Opening a legacy marker or switching versions leaves it intact. Keep at least one tool supported by 0.2.0 if you need to roll back: only v3 and hosts with `policy.allowEmptyTools` accept an empty selection.
 
 You can track your sources and `memories/` in a private Git repository. The generated ignore list keeps machine state, checkouts, generated configurations and `.env` out of Git. Review files before committing, especially MCP settings. The workspace needs no CLI dependencies or package manifest.
 
@@ -58,6 +61,42 @@ For example, put the following in `mcp.local.json` and supply the value separate
 
 Local skills are available by name. To share instructions with every participant in a checkout, put them in its `AGENTS.md`.
 
+## Select modules and install a project
+
+- `pspace modules list [--json]` shows optional modules and their selection in a v3 workspace. `modules enable NAME` and `modules disable NAME` override recommendations. A base module is mandatory.
+- `pspace modules add NAME_OR_URL [--tag REF]` records a source. Bare names use the host resolver or a repository of that name under the release owner on GitHub. The default ref is `latest`. `modules remove NAME` also removes the associated workspace choices. Edit personal entries in `modules.local.json` directly.
+- `pspace modules budget [--json]` counts selected skills and their instruction bytes per enabled module in the current catalog.
+- `pspace modules lint [DIR] [--require-extensions]` validates `module.json`, including base modules. Without a workspace base, validators receive `baseSelection: null`. Missing validators and skipped legacy validators become errors with `--require-extensions`.
+- `pspace install [CHECKOUT] [--harness codex,claude] [--binding copy|symlink] [--dry-run]` reads the **Required modules** table in `AGENTS.md` (columns **Module**, **Version**, **Source**). Use a release tag or exact commit. The default symlink binding points `.agents/modules/NAME` at the resolved snapshot. `copy` delivers files without this link. A dry run resolves sources and reports planned changes without applying them to the checkout.
+
+## Manage trusted extensions
+
+Extensions execute in the CLI process. `pspace extension add SPEC [--version VERSION] [--integrity SHA512] [--standalone]` installs a package from the host's registry scope (default `@promptospace`). A direct HTTPS archive requires an explicit `sha512-` integrity value. Archives contain a `package/` tree with a self-contained JavaScript entry. Installation verifies bytes and declarations without running package scripts.
+
+Use `extension list [--json]`, `extension enable ID` and `extension disable ID`. An explicit workspace `extensions` array, even `[]`, takes precedence over the host key and legacy defaults. Only bare IDs are accepted. Without either key, legacy packages are active unless a managed package has the same ID. Outside a workspace, use `--standalone` on add, enable or disable, or `pspace --extension ID COMMAND` for one invocation.
+
+`extension remove ID` reports known workspaces that still enable the package. `--force` leaves their references intact. `sync`, `doctor` and `modules lint` report `extension-not-installed: ID` until you disable or reinstall it. The CLI checks ownership, permissions, links and the full package tree against `~/.agents/cli/<cli>/extension-store.json` before loading managed code. A changed tree requires removal and reinstallation. Legacy `extensions.json` and `extensions/` remain separate.
+
+A v2 package declares its command names, validator keys and optional check count in `package.json`:
+
+```json
+{
+  "name": "@promptospace/greeting",
+  "version": "1.0.0",
+  "promptospace": { "apiVersion": 2, "id": "greeting", "entry": "main.mjs", "commands": ["greet"] }
+}
+```
+
+```js
+export default {
+  apiVersion: 2,
+  id: 'greeting',
+  commands: { greet: { summary: 'Print a greeting', run(ctx) { ctx.out(`Hello from ${ctx.root ?? ctx.cwd}`); return 0; } } },
+};
+```
+
+For `moduleValidators` and `workspaceValidators`, declare arrays of keys and export arrays of `{ key, validate }`. Export `doctorChecks` as an array of functions returning issues with `severity` and `message`. Use `requireWorkspaceRoot(ctx)` when a command needs a workspace.
+
 ## Navigate and coordinate
 
 Use `pspace clone URL`, `pspace path REPOSITORY` and `pspace fresh [REPOSITORY]` with checkouts in `repos/` and `external/`. The default routing policy places new clones in `external/`. Use `sandbox/` for experiments. Add `--no-fresh` to `path` for lookup only, or `--clone` to allow cloning. `pspace project-root [DIRECTORY]` resolves the Git root. `pspace doctor-zone` inspects the checkout zones.
@@ -79,12 +118,14 @@ process.exitCode = await cli.run(process.argv.slice(2));
 ```
 
 - A `ContentProvider` supplies rules, skill and subagent directories, MCP definitions, write tools, guides, templates and hook intents.
-- A `WorkspaceStateProvider` in `state` can open a workspace without `.agents/workspace.json`. The CLI calls `state.read(root)` with the physical directory and validates the returned `tools` against the adapter registry. An explicit `--root DIRECTORY` before the command takes precedence over `state.resolveRoot(cwd, defaultRoot)`. Omit the resolver to keep the usual workspace search.
+- A `WorkspaceStateProvider` in `state` can open a workspace without `.agents/workspace.json`. The CLI calls `state.read(root)` with the physical directory and validates the returned `tools` against the adapter registry. Host v3 state may omit `version`. An explicit `--root DIRECTORY` takes precedence over `state.resolveRoot(cwd, defaultRoot)`. Return `null` for standalone operation. Without a resolver, legacy hosts can still use an existing default directory. Supply `state.write` to persist host extension choices.
+- `workspace` supplies initial `modules`, `overrides`, `recommendations`, `extensions`, `nodeVersion` and values named by `policy.passthroughWorkspaceKeys`. `policy` accepts module host policy fields such as `allowedRepoOrigins`. Set `policy.moduleOptions` to resolve enabled modules, or supply `moduleBundle(context)` to use an already resolved bundle. Rules, shared directories and external skills join provider content in the catalog.
 - `sync(context, target)` replaces delivery for `sync` and `prepare`. The CLI passes the workspace root or the selected checkout root and prints the result as JSON.
-- `diagnose(context, smoke)` replaces the built-in checks for `doctor` (`false`) and `smoke` (`true`). Return an array of issues. A nonempty array sets exit code 1.
+- `diagnose(context, smoke)` replaces built-in checks for `doctor` (`false`) and `smoke` (`true`). Return an array of issues. A nonempty array sets exit code 1. Doctor also runs each active extension check once and separates warnings from errors.
 - Register additional `HarnessAdapter` entries through `adapters`. Built-in targets use the workspace transaction. Additional adapters publish their own ownership records after that transaction. Machine hooks require an explicit trust policy.
 - `WorkspacePolicyHooks` controls host routing, MCP policy (default secret prefix `MCP_SECRET_`), machine hook trust, release discovery and extra doctor and smoke checks.
-- Extensions execute trusted code in the CLI process. Enable them only through `extensions: { installRoot, confirmedRoot, packages }`. Both roots must identify the same confirmed absolute physical directory. No workspace search loads extensions. The loader checks every package declaration, path and command conflict before importing any entry.
+- `createBusHost`, `collect` and `runBus` are reusable independently. `policy.bus` can require a review skill, exclude rules and skills by task purpose, supply the memory section, or refuse reviewers with incomplete write-tool declarations.
+- The legacy `extensions: { installRoot, confirmedRoot, packages }` option accepts only v1 packages. Both roots must identify the same confirmed absolute physical directory. Package names normalize to unscoped lowercase IDs with dots and underscores replaced by dashes. Set `policy.hostExtensionManifestKey` for legacy host packages and `policy.hostWorkspaceExtensionsKey` for their workspace selection key.
 
 For a package named `greeting`, place the following manifest and `main.mjs` in the `greeting` directory inside that root.
 
@@ -126,7 +167,7 @@ npm run smoke
 
 Before release assets are available, pass a directory containing both pinned tarballs to `node scripts/bootstrap.mts DIRECTORY`. The disposable install checks their SHA-512 digests against the committed lock. Build outputs, the three audited archives, installer files and checksums are under `release/`. The smoke test uses a new home, an empty npm cache and a loopback release server.
 
-Run `npm run pin -- --promptopack 0.3.0 --promptobus 1.0.1 --sha f1bda8dd7d27a403adac7843129c586cbb5287e8` to reproduce the current pins and regenerate both locks. Omit `--sha` when the upstream tag includes a package asset.
+Run `npm run pin -- --promptopack 0.4.0-rc.1 --promptobus 1.0.1 --sha f1bda8dd7d27a403adac7843129c586cbb5287e8` to reproduce the current pins and regenerate both locks. Omit `--sha` when the upstream tag includes a package asset. The build caches the verified 0.2.0 standalone archive in `release/inputs` for offline rollback tests.
 
 For a source pin, the build verifies the tag and commit in `vendor.json` and compiles a temporary copy with lifecycle scripts disabled. For Promptobus 1.0.1 it annotates the RPC unsubscribe callback so the declaration uses the default `EventEmitter` type for the consumer's Node version. The annotation has no runtime effect. The build encodes transliteration keys as JavaScript Unicode escapes, copies the prompt README, extracts the two static launcher templates without executing the upstream build script, and omits source comments and the contribution reference.
 

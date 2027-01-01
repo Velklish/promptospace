@@ -26,7 +26,8 @@ export function workspaceCli(t: TestContext, config: WorkspaceCliConfig = {}) {
     async (...args: string[]) => {
       const lines: string[] = [];
       const output = (line: string) => lines.push(line);
-      const code = await cli.run(args, { cwd: home, out: output, err: output });
+      const cwd = fs.existsSync(path.join(root, '.agents/workspace.json')) ? root : home;
+      const code = await cli.run(args, { cwd, out: output, err: output });
       assert.equal(code, expected, lines.join('\n'));
       return lines.join('\n');
     };

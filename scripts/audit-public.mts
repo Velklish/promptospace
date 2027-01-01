@@ -266,14 +266,14 @@ function history(range: string) {
   const blobs = new Map();
   for (const commit of commits) {
     const meta = git('show', '-s', '--format=%an%x00%ae%x00%cn%x00%ce%x00%B', commit);
-    const [an, ae, cn, ce] = meta.split('\0');
+    const [an, ae, cn, ce, message] = meta.split('\0');
     if (
       an !== owner ||
       cn !== owner ||
       ae !== email ||
       ce !== email ||
       CYRILLIC.test(meta) ||
-      trackerLeaks('commit', meta).length ||
+      trackerLeaks('commit', message.replace(/^PS-[1-9]\d*: /, '')).length ||
       unconditional(commit, meta).length
     )
       failures.push(`forbidden commit metadata: ${commit}`);

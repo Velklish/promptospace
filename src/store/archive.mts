@@ -26,7 +26,7 @@ export function verifyChecksum(filename: string, bytes: Buffer, sums: string): s
   return checksum;
 }
 
-function extract(directory: string, bytes: Buffer) {
+export function extract(directory: string, bytes: Buffer) {
   const archive = path.join(directory, 'release.tgz');
   writeFileSync(archive, bytes, { mode: 0o600, flag: 'wx' });
   const tar = (flags: string) =>

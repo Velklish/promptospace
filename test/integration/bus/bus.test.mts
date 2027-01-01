@@ -5,6 +5,7 @@ import test from 'node:test';
 import type { HostParticipantContextTask } from 'promptobus/host';
 import { selectParticipantContext } from 'promptobus/participant-context';
 import { PACKAGE_VERSION } from 'promptobus/integration';
+import type { BusPolicy } from 'promptospace';
 import { createBusHost } from '../../../dist/bus/host.js';
 import { collect } from '../../../dist/inventory/catalog.js';
 import { workspace, put } from '../../support/fixtures.mts';
@@ -126,6 +127,73 @@ test('selected context respects task purpose, explicit dependencies and resource
       resources: [],
     }),
   );
+});
+
+async function reviewHosts(t: test.TestContext) {
+  const { home, root } = await workspace(t);
+  const context = { home, root, cli: 'promptospace', tools: ['codex'] };
+  const personal = put(root, 'personal-voice.md', 'Personal');
+  for (const name of ['personal-voice', 'code-review'])
+    put(root, `skills.local/${name}/SKILL.md`, `---\nname: ${name}\ndescription: Test\n---\nBody`);
+  const catalog = await collect(context, {
+    providers: [
+      {
+        name: 'team',
+        collect: () => ({
+          rules: [personal],
+          mcp: [{ name: 'team-memory', definition: { type: 'stdio', command: 'node' } }],
+        }),
+      },
+    ],
+  });
+  const policy: BusPolicy = {
+    mandatoryReviewSkill: () => 'code-review',
+    excludeRule: (file, { task }) => task.purpose === 'technical' && file === personal,
+    excludeSkill: (name, { task }) => task.purpose === 'technical' && name === 'personal-voice',
+    memorySection: (tool) => tool('team-memory', 'read'),
+    requireCompleteReviewerWriteTools: true,
+  };
+  const makeHost = (writeTools: typeof catalog.writeTools) =>
+    createBusHost(
+      context,
+      { ...catalog, writeTools },
+      { root, routeHost: () => ({ zone: 'repos' }) },
+      undefined,
+      policy,
+    );
+  const incomplete = makeHost({});
+  const host = makeHost({ 'team-memory': { source: 'team', write: ['save'] } });
+  return { incomplete, host, root, personal };
+}
+
+test('technical reviewers receive the required skill and approved memory but no personal context', async (t) => {
+  const { incomplete, host, root, personal } = await reviewHosts(t);
+  const task = { id: 'sample', purpose: 'technical' as const };
+  const select = (bus: typeof host) => selectParticipantContext(bus, { root, role: 'reviewer', task });
+  assert.throws(() => select(incomplete), /Incomplete reviewer/);
+  assert.throws(() => incomplete.participantDenyTools!('reviewer'), /Incomplete reviewer/);
+  assert.equal(
+    host.memorySection((server, tool) => `${server}.${tool}`),
+    'team-memory.read',
+  );
+  const selected = select(host);
+  assert.deepEqual(
+    selected?.skills.map((s) => s.name),
+    ['code-review'],
+  );
+  assert(!selected?.rules.some((rule) => rule.path === personal));
+  const request = { skills: [{ name: 'personal-voice', reason: 'Requested' }], resources: [] };
+  assert.throws(
+    () => selectParticipantContext(host, { root, role: 'worker', task: { ...task, context: request } }),
+    /Excluded skill/,
+  );
+  const authored = selectParticipantContext(host, {
+    root,
+    role: 'worker',
+    task: { ...task, purpose: 'author-voice', context: request },
+  });
+  assert.equal(authored?.skills[0].name, 'personal-voice');
+  assert(authored?.rules.some((rule) => rule.path === personal));
 });
 
 test('embedded hosts keep routing and harness state inside the selected home', async (t) => {

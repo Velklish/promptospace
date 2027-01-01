@@ -9,6 +9,8 @@ import {
   collectSkills,
   collectSubagents,
   resolveActivation,
+  readModuleSelection,
+  resolveModuleBundle,
   type LayoutInput,
   type SkillSource,
   type Skill,
@@ -56,6 +58,20 @@ function agents(sources: { dirAbs: string; source: string }[]): LayoutInput['sub
 export async function collect(context: WorkspaceContext, config: WorkspaceCliConfig) {
   const { root, cli } = context;
   const prefs = choices(root);
+  const policy = config.policy;
+  let bundle = await config.moduleBundle?.(context);
+  if (!bundle && policy?.moduleOptions) {
+    const selection = readModuleSelection(root, policy);
+    const requests = selection.modules
+      .filter((item) => item.enabled)
+      .map(({ name, repo, tag, releaseSha }) => ({ name, repo, ref: tag, releaseSha }));
+    bundle = await resolveModuleBundle(requests, {
+      storeDir: path.join(context.home, '.agents/store'),
+      allowFloatingRefs: true,
+      ...policy.moduleOptions,
+      policy,
+    });
+  }
   const local = physical(root, 'skills.local', true);
   const sources: SkillSource[] = [
     { ...skillSource(local, 'local'), overrides: prefs.overrides },
@@ -86,6 +102,12 @@ export async function collect(context: WorkspaceContext, config: WorkspaceCliCon
     }
   }
   const catalog = collectSkills(sources);
+  for (const skill of bundle?.skills ?? []) {
+    const prior = catalog.skills.find((item) => item.name === skill.name);
+    if (prior?.override) continue;
+    if (prior) throw Error(`Conflicting skill: ${skill.name}`);
+    catalog.skills.push(skill);
+  }
   if (catalog.errors.length) throw Error(catalog.errors.join('\n'));
   const conflict = catalog.conflicts.find((item) => !item.kept.override);
   if (conflict) throw Error(`Conflicting skill: ${conflict.name}`);
@@ -96,7 +118,11 @@ export async function collect(context: WorkspaceContext, config: WorkspaceCliCon
   const skills = catalog.skills
     .filter(({ name }) => requiredSkills.has(name) || !prefs.disabled.has(name))
     .map((item) => selectSkill(item, prefs, requiredSkills));
-  const rules = [...bundledAssets.workspaceRules, ...content.flatMap(({ data }) => data.rules ?? [])];
+  const rules = [
+    ...bundledAssets.workspaceRules,
+    ...(bundle?.rules ?? []),
+    ...content.flatMap(({ data }) => data.rules ?? []),
+  ];
   const mcp = connections(
     root,
     cli,
@@ -112,7 +138,7 @@ export async function collect(context: WorkspaceContext, config: WorkspaceCliCon
     skills,
     rules,
     subagents: agents(agentSources),
-    sharedDirs: collectSharedDirs(sources),
+    sharedDirs: [...collectSharedDirs(sources), ...(bundle?.sharedDirs ?? [])],
     selection: { requiredSkills, choices: prefs.modes, disabled: prefs.disabled },
     guides: content.flatMap(({ data }) => data.guides ?? []),
     templates: content.flatMap(({ data }) => data.templates ?? []),

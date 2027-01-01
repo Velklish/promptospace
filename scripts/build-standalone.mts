@@ -64,6 +64,13 @@ async function build() {
   const cwd = mkdtempSync(path.join(tmpdir(), 'standalone-'));
   mkdirSync(inputs, { recursive: true });
   try {
+    const previous = 'promptospace-0.2.0-standalone.tgz';
+    const fixture = path.join(inputs, previous);
+    if (!existsSync(fixture))
+      await releaseAsset(
+        `https://github.com/Velklish/promptospace/releases/download/v0.2.0/${previous}`,
+        fixture,
+      );
     execFileSync('npm', ['pack', '--silent', '--ignore-scripts', '--pack-destination', cwd], {
       stdio: 'inherit',
     });

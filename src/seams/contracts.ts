@@ -8,7 +8,14 @@ import type {
   LayoutTarget,
   MachineHook,
   TransactionParticipant,
+  ModuleHostPolicy,
+  ModuleSectionValidator,
+  ModuleValidationIssue,
+  ResolveModuleBundleOptions,
+  ResolvedModuleBundle,
+  WorkspaceModuleEntry,
 } from 'promptopack';
+import type { HostParticipantContextRequest, PromptobusHost } from 'promptobus/host';
 import type { NavigationOptions } from '../navigation/navigation.js';
 import type { UpdateChannel } from '../store/update.js';
 
@@ -19,9 +26,21 @@ export interface WorkspaceContext {
   tools: readonly string[];
 }
 
+export interface WorkspaceDocument {
+  tools: readonly string[];
+  distribution?: string;
+  schemaVersion?: number;
+  version?: number;
+  extensions?: readonly string[];
+  modules?: readonly WorkspaceModuleEntry[];
+  overrides?: Readonly<Record<string, boolean>>;
+  recommendations?: Readonly<Record<string, boolean>>;
+  nodeVersion?: string;
+}
 export interface WorkspaceStateProvider {
-  resolveRoot?(cwd: string, defaultRoot: string): string;
-  read(root: string): { tools: readonly string[] };
+  resolveRoot?(cwd: string, defaultRoot: string): string | null;
+  read(root: string): WorkspaceDocument;
+  write?(root: string, document: WorkspaceDocument): void;
 }
 
 export type SyncHandler = (context: WorkspaceContext, target: string) => Promise<unknown>;
@@ -49,7 +68,21 @@ export interface ContentProvider {
   collect(context: WorkspaceContext): Content | Promise<Content>;
 }
 
-export interface WorkspacePolicyHooks {
+export interface BusPolicy {
+  mandatoryReviewSkill?(input: HostParticipantContextRequest): string | undefined;
+  excludeRule?(file: string, input: HostParticipantContextRequest): boolean;
+  excludeSkill?(skillName: string, input: HostParticipantContextRequest): boolean;
+  memorySection?: PromptobusHost['memorySection'];
+  requireCompleteReviewerWriteTools?: boolean;
+}
+
+export interface WorkspacePolicyHooks extends ModuleHostPolicy {
+  allowEmptyTools?: boolean;
+  hostWorkspaceExtensionsKey?: string;
+  extensionScope?: string;
+  moduleOptions?: Omit<ResolveModuleBundleOptions, 'policy'>;
+  resolveModule?(name: string): WorkspaceModuleEntry;
+  bus?: BusPolicy;
   navigationHosts?: NavigationOptions['routeHost'];
   mcpPolicy?: McpPolicy & {
     reservedNames?: readonly string[];
@@ -72,6 +105,41 @@ export interface CliExtension {
   doctorChecks?: readonly Check[];
 }
 
+export interface ExtensionCommandContext extends Omit<CommandContext, 'root'> {
+  root: string | null;
+  cliVersion: string;
+  cwd: string;
+  err(text: string): void;
+}
+export interface WorkspaceValidationContext {
+  root: string;
+  cli: string;
+}
+export interface DoctorIssue {
+  severity: 'error' | 'warning';
+  message: string;
+  code?: string;
+  extensionId?: string;
+}
+export interface CliExtensionV2 {
+  apiVersion: 2;
+  id: string;
+  commands?: Record<string, { summary: string; run(ctx: ExtensionCommandContext): number | Promise<number> }>;
+  moduleValidators?: readonly ModuleSectionValidator[];
+  workspaceValidators?: readonly {
+    key: string;
+    validate(section: unknown, ctx: WorkspaceValidationContext): readonly ModuleValidationIssue[] | void;
+  }[];
+  doctorChecks?: readonly ((
+    ctx: ExtensionCommandContext,
+  ) => readonly DoctorIssue[] | Promise<readonly DoctorIssue[]>)[];
+}
+
+export function requireWorkspaceRoot(ctx: Pick<ExtensionCommandContext, 'root'>): string {
+  if (!ctx.root) throw Error('Workspace required. Run init or specify --root.');
+  return ctx.root;
+}
+
 export interface ExtensionInstall {
   installRoot: string;
   confirmedRoot: string;
@@ -84,6 +152,8 @@ export interface WorkspaceCliConfig {
   defaultRoot?: string;
   entrypoint?: string;
   tools?: readonly string[];
+  workspace?: Partial<WorkspaceDocument> & Record<string, unknown>;
+  moduleBundle?(context: WorkspaceContext): ResolvedModuleBundle | Promise<ResolvedModuleBundle>;
   state?: WorkspaceStateProvider;
   sync?: SyncHandler;
   diagnose?: DiagnoseHandler;

@@ -8,7 +8,7 @@ import { NavigationError } from '../navigation/checkout-root.js';
 import { freshenRepo } from '../navigation/fresh.js';
 import { cloneOf, repoAbsPath } from '../navigation/layout.js';
 import { createNavigation, type NavigationOptions } from '../navigation/navigation.js';
-import type { WorkspaceContext } from '../seams/contracts.js';
+import type { BusPolicy, WorkspaceContext } from '../seams/contracts.js';
 import { shimPath } from '../store/shims.js';
 import { participantContext } from './context.js';
 
@@ -17,6 +17,7 @@ export function createBusHost(
   catalog: Catalog,
   navigation: NavigationOptions,
   entrypoint?: string,
+  policy: BusPolicy = {},
 ): PromptobusHost {
   const { root, home, cli, tools } = context;
   const entry = entrypoint ?? path.resolve(import.meta.dirname, '../../bin/promptospace.js');
@@ -37,7 +38,7 @@ export function createBusHost(
   });
   const nav = createNavigation(navigation);
   const commands = (args: string[]) => [commandName, ...args].join(' ');
-  return {
+  const host: PromptobusHost = {
     ...base,
     workspaceRoot: () => root,
     findRoot: () => root,
@@ -63,7 +64,12 @@ export function createBusHost(
       catalog.skills.find((item) => item.name === name)?.dirAbs ?? base.reviewSkillDir(name),
     cloneOf: (dir) => cloneOf(root, dir),
     repoAbsPath: (name) => repoAbsPath(root, name),
-    selectParticipantContext: (input) => participantContext(catalog, input),
+    memorySection: policy.memorySection ?? base.memorySection,
+    selectParticipantContext(input) {
+      if (input.role === 'reviewer' && policy.requireCompleteReviewerWriteTools)
+        host.participantDenyTools!('reviewer', input.repoDir);
+      return participantContext(catalog, input, policy);
+    },
     async resolveRepo(query) {
       try {
         const match = await nav.resolve(query);
@@ -93,16 +99,20 @@ export function createBusHost(
         isolateProject: true,
       };
     },
-    participantDenyTools() {
+    participantDenyTools(role) {
       const entries = catalog.servers.filter((item) => !item.personal);
+      const complete = entries.every(({ name }) => Object.hasOwn(catalog.writeTools, name));
+      if (role === 'reviewer' && policy.requireCompleteReviewerWriteTools && !complete)
+        throw Error('Incomplete reviewer write tools');
       return {
         tools: entries.flatMap(({ name }) =>
           (catalog.writeTools[name]?.write ?? []).map((tool) => ({ server: name, tool })),
         ),
-        complete: entries.every(({ name }) => Object.hasOwn(catalog.writeTools, name)),
+        complete,
       };
     },
   };
+  return host;
 }
 
 export async function runBus(host: PromptobusHost, args: string[], cwd: string, out: (text: string) => void) {

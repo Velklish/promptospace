@@ -85,6 +85,10 @@ test('history accepts closed test input but detects a removed intermediate leak'
 });
 test('commit messages, author and local identity have no fixture exceptions', (t) => {
   const { commit, check, git } = fixture(t);
+  commit('start', 'PS-1: Start a change');
+  check(null, '--history');
+  commit('more', 'PS-2: See PS-1');
+  check(/metadata/, '--commits', 'HEAD~..HEAD');
   commit('a', data);
   check(/metadata/, '--history');
   commit('b', 'English', '--author', `Velklish <user@${brand}.su>`);
@@ -114,6 +118,7 @@ test('private vocabulary is forbidden even in fixture inputs and packed manifest
   const terms = [
     brand,
     brand + 'prod',
+    brand + 'Example',
     brand + '.team',
     brand + '.su',
     brand + '.st',
@@ -130,6 +135,7 @@ test('private vocabulary is forbidden even in fixture inputs and packed manifest
     'BL' + '-42',
     'LS' + '-24',
     '/Users' + '/person',
+    ['', 'home', 'person'].join('/'),
   ];
   for (const term of terms)
     assert.ok([...organizationLeaks('test/a', term), ...originLeaks('test/a', term)].length, term);
@@ -200,7 +206,7 @@ test('stable archives exclude release candidates in manifests, nested packages a
     pack({ 'package.json': stable, [file]: { version: '1.2.3-rc.2' } }, /release candidate/);
   pack(
     {
-      'package.json': manifest,
+      'package.json': stable,
       'node_modules/promptopack/node_modules/child/package.json': { name: 'child', version: '1.0.0-rc.2' },
     },
     /release candidate/,
